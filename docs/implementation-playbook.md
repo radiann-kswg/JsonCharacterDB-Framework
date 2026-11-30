@@ -48,6 +48,7 @@
 - 画面に出す項目の増減は、可能なら `$DefType` / `$display` / `$DetailLayout` で制御します
 - 画面に見せない内部情報（例: `_DBLink`, `_DBLinkResolved`, `_enrichment`）は UI で直接出さない前提を維持します
 - スタイル修正だけに見えても、表示データが JS 側で 1 つの文字列に潰れている場合は DOM 生成側の修正が必要です
+- `.sass` を修正した場合は、[`AGENTS.md` の CSS/SASS 規約](../AGENTS.md#コーディング規約ベストプラクティス)に従って配信用 CSS とソースマップを確認します
 
 今回確定した detail 表示ルール:
 
@@ -124,7 +125,7 @@
 - `CHANGELOG.md`
 - wrapper / section renderer を触った場合は `docs/wrapper-summary-registry.md`
 - 必要に応じて `docs/implementation-playbook.md`
-- 必要に応じて `.github/copilot-instructions.md`
+- エージェント共通の判断基準も変わる場合は [`AGENTS.md` §9](../AGENTS.md#9-入口ファイルとの関係ssot-構成)に従って正典と生成物を更新
 - 大きめの変更なら `_work_in_progress/YYYY-MM-DD_progress_<topic>.md`
 
 特に次は docs 同期漏れを避けます:
@@ -140,13 +141,13 @@
 - `docs/api-sw-spec.md`
 - wrapper / summary 生成を触った場合は `docs/wrapper-summary-registry.md`
 - 必要に応じて `docs/db-update-guidelines.md`
-- 必要に応じて `.github/copilot-instructions.md`
+- エージェント共通の判断基準も変わる場合は §3.1 と同じ手順で指示書を更新
 
 ### 3.3 データ運用ルールが変わったとき
 
 - `docs/db-update-guidelines.md`
 - 必要に応じて `docs/implementation-playbook.md`
-- `.github/copilot-instructions.md`
+- エージェント共通の判断基準も変わる場合は §3.1 と同じ手順で指示書を更新
 
 ---
 
