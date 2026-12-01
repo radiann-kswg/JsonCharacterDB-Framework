@@ -33,10 +33,6 @@
             "YearInEra": 1
           },
           {
-            "EraGen": 1,
-            "YearInEra": 2
-          },
-          {
             "byRealYear": 2020
           }
         ],
@@ -45,5 +41,13 @@
       }
     }
   },
-  "General": {}
+  "General": {
+    "StoryEraEpochs": [
+      {
+        "EraGen": 1,
+        "YearInEra": 1,
+        "byRealYear": 2020
+      }
+    ]
+  }
 }

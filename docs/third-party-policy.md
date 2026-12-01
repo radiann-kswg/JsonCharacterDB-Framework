@@ -63,6 +63,17 @@ AI 学習・画像生成での参照には、作品・DB・カテゴリ・レコ
 - レコードの `AI_Optout: true` は公開を維持したまま AI 利用を拒否します。制作進捗の `AI_Unready` とテキスト RP 推論の `AI_TextRP_Allowed` とは独立の権利指定です。
 - 権利軸の JSON 指定は `develop` が正典です。画像・衣装・設定の登録時に同じ変更へ含め、`addon-ai-tag` は一方向の取り込みで追従します。
 
+#### 内容面の制限（ガイドラインの違反行為・OK/NG リスト）
+
+二次創作ガイドラインの「違反行為（①〜⑤）」と「OK/NG リスト」は、AI による生成・利用にも同じく適用します。利用側が機械的に読めるよう、`guideline.md`（正本）と `guideline.en.md` から `data/ai_content_policy.json` を生成しています。
+
+- `Violations` は全作品共通の禁止です。
+- `Items[].Levels` は表の 4 段階（`OK` / `Tolerated` / `PermitRequired` / `NG`）の転記で、AI での扱いは `Levels[*].AI_Content` が示します。`NG` は禁止、`PermitRequired` は許可を得た場合に限ります。
+- 段階が `null` のセルは、注釈だけで条件が決まる項目です。`Raw` の ※ を `Notes` で引いて判断し、判断できないときは許可として扱いません。
+- 作品がどの列に属するかは `Works` で引きます。載っていない作品は「その他」列に従います。
+- これは内容面の制限だけの宣言です。AI 利用そのものの可否は、上の `AI_Optout` 系で決まります。
+- 手で編集しません。ガイドラインを更新したら `npm run content-policy:write` で再生成します（`tests/ai-content-policy.sync.test.js` が再生成忘れを検出します）。日英で段階が食い違うセルは厳しい側（`OK` < `Tolerated` < 注釈のみ < `PermitRequired` < `NG`）を採り、ツールが差異を表示します。
+
 ### 3.3 再配布（非推奨）
 
 データ（JSON）や画像の **ミラー/再配布**（別ホストでの公開、ZIP 配布、フォークを公式配布物のように見せる等）は、混乱を避けるため **原則として避けてください**。
