@@ -125,7 +125,7 @@
 - `CHANGELOG.md`
 - wrapper / section renderer を触った場合は `docs/wrapper-summary-registry.md`
 - 必要に応じて `docs/implementation-playbook.md`
-- エージェント共通の判断基準も変わる場合は [`AGENTS.md` §9](../AGENTS.md#9-入口ファイルとの関係ssot-構成)に従って正典と生成物を更新
+- エージェント共通の判断基準も変わる場合は [`AGENTS.md`](../AGENTS.md) の指示書（正典）を更新する手順に従って正典と生成物を更新
 - 大きめの変更なら `_work_in_progress/YYYY-MM-DD_progress_<topic>.md`
 
 特に次は docs 同期漏れを避けます:
