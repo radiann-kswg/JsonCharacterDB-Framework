@@ -21,22 +21,37 @@
 .relmap-body
 	min-height: 100vh
 
+	.site-header
+		display: flex
+		flex-wrap: wrap
+		align-items: baseline
+		justify-content: space-between
+		gap: var(--spacing-xs) var(--spacing-md)
+		padding: var(--spacing-md) var(--spacing-lg)
+		position: relative
+
+		h1
+			margin: 0
+
 // 3 ペイン（デスクトップ）／縦積み（モバイル）
 .relmap
 	display: grid
-	grid-template-columns: 1fr
-	gap: var(--spacing-md)
-	padding: 0 var(--spacing-md) var(--spacing-md)
+	grid-template-columns: minmax(0, 1fr)
+	gap: var(--spacing-sm)
+	padding: var(--spacing-sm) var(--spacing-md)
 	max-width: 1600px
 	margin: 0 auto
 
-	@media (min-width: 1024px)
-		grid-template-columns: 260px minmax(0, 1fr) 300px
-		align-items: start
-		padding: 0 var(--spacing-lg) var(--spacing-lg)
+	> .card
+		min-width: 0
+		margin: 0
+		overflow-wrap: anywhere
 
-	@media (min-width: 1280px)
-		grid-template-columns: 280px minmax(0, 1fr) 340px
+	@media (min-width: 1024px)
+		grid-template-columns: clamp(184px, 18vw, 256px) minmax(0, 1fr) clamp(212px, 21vw, 300px)
+		align-items: start
+		gap: var(--spacing-md)
+		padding: var(--spacing-md) var(--spacing-lg)
 
 // ==================================================
 // 左レール（スコープ・グルーピング・絞り込み）
@@ -55,7 +70,10 @@
 // レールの開閉ボタンはモバイルのみ表示する
 .relmap__rail-toggle
 	width: 100%
-	margin-bottom: var(--spacing-sm)
+	min-height: 44px
+
+	&[aria-expanded="true"]
+		margin-bottom: var(--spacing-md)
 
 	@media (min-width: 1024px)
 		display: none
@@ -68,10 +86,19 @@
 	&[hidden]
 		display: none
 
+	@media (max-width: 1023px)
+		max-height: clamp(10rem, 38svh, 24rem)
+		overflow-y: auto
+		padding: var(--spacing-xs)
+
 .relmap__group
 	display: flex
 	flex-direction: column
 	gap: var(--spacing-sm)
+
+	& + &
+		padding-top: var(--spacing-md)
+		border-top: 1px solid var(--border)
 
 // 左レールの小見出し。
 // `.card h2`（詳細度 0,1,1）が `.relmap__group-title`（0,1,0）に勝つため、
@@ -121,6 +148,9 @@
 	flex: 1 1 auto
 	min-height: 44px
 	font-size: var(--font-size-xs)
+	max-width: 100%
+	white-space: normal
+	overflow-wrap: anywhere
 	// 非選択: 枠も文字も地に寄せる
 	border-color: var(--border)
 	color: var(--muted)
@@ -134,7 +164,7 @@
 	&.is-active
 		border-color: var(--accent)
 		color: var(--accent)
-		background: var(--card)
+		background: color-mix(in srgb, var(--accent) 12%, var(--card))
 
 // エッジ種別の凡例（色 + 線種のスウォッチ付き）
 .relmap__legend
@@ -148,7 +178,7 @@
 	flex-wrap: wrap
 	gap: var(--spacing-sm)
 	font-size: var(--font-size-sm)
-	min-height: 32px
+	min-height: 36px
 	cursor: pointer
 
 	// 密度により自動で隠している種別。「なぜ消えたか」が分かるようにする
@@ -188,16 +218,54 @@
 	min-width: 0
 	clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)
 
+// パンくずが長い場合は倍率操作だけを次の行に送る。
+.relmap__toolbar,
+.relmap__zoom
+	display: flex
+	align-items: center
+	flex-wrap: wrap
+	gap: var(--spacing-xs)
+
+.relmap__toolbar
+	justify-content: space-between
+	row-gap: var(--spacing-sm)
+	padding-bottom: var(--spacing-xs)
+	border-bottom: 1px solid var(--border)
+
+.relmap__zoom button
+	min-width: 44px
+	min-height: 44px
+
 .relmap__breadcrumb
 	display: flex
 	flex-wrap: wrap
 	align-items: center
 	gap: var(--spacing-xs)
 	font-size: var(--font-size-sm)
+	min-width: 0
+
+.relmap__crumb-step
+	display: inline-flex
+	align-items: center
+	gap: var(--spacing-xs)
+	min-width: 0
+	max-width: 100%
 
 .relmap__crumb
+	display: inline-flex
+	flex-wrap: wrap
+	align-items: center
+	gap: var(--spacing-xs)
 	padding: var(--spacing-xs) var(--spacing-sm)
 	font-size: var(--font-size-sm)
+	min-width: 0
+	max-width: 100%
+	white-space: normal
+	overflow-wrap: anywhere
+
+	.relmap__badge
+		max-width: 100%
+		background: var(--bg-deep)
 
 .relmap__crumb--current
 	color: var(--fg)
@@ -228,8 +296,7 @@
 .relmap__canvas
 	position: relative
 	width: 100%
-	height: 60vh
-	min-height: 360px
+	height: clamp(300px, 64svh, 740px)
 	border: 1px solid var(--border-strong)
 	border-radius: var(--border-radius-md)
 	background: var(--bg-deep)
@@ -237,8 +304,7 @@
 	overflow: hidden
 
 	@media (min-width: 1024px)
-		height: calc(100vh - 220px)
-		min-height: 480px
+		height: max(340px, calc(100svh - 170px))
 
 	// サイト地のテクスチャ（characters.sass:90-99 の body::before と同じ 46px 方眼 ×2 + 170px 星屑）。
 	//
@@ -269,7 +335,7 @@
 		pointer-events: none
 		display: block
 
-	// ポインタが乗っている区画の名前。走査線（z-index: 1）より前へ出す
+	// ポインタが乗っている区画の名前はグラフの前へ出す。
 	.relmap__hover-label
 		position: absolute
 		left: var(--spacing-sm)
@@ -293,29 +359,16 @@
 		&[hidden]
 			display: none
 
-	// 走査線。新しい色は使わず --accent(#5fd6ff) の rgb をごく薄いアルファで敷くだけ
-	&::after
-		content: ""
-		position: absolute
-		inset: -100% 0
-		z-index: 1
-		pointer-events: none
-		background-image: repeating-linear-gradient(rgba(95, 214, 255, 0.03) 0 1px, transparent 1px 3px)
-		animation: relmap-scan 8s linear infinite
-
-// 走査線がゆっくり流れる（3px 周期ぶんだけ動かす＝継ぎ目が出ない）
-@keyframes relmap-scan
-	from
-		transform: translateY(0)
-	to
-		transform: translateY(3px)
-
 .relmap__overlay
 	position: absolute
 	inset: 0
 	display: flex
+	flex-direction: column
 	align-items: center
 	justify-content: center
+	gap: var(--spacing-md)
+	padding: var(--spacing-lg)
+	text-align: center
 	// 直値 rgba(5, 8, 15, 0.72) をやめて既存トークンへ。--panel も同じ 0.72 アルファ。
 	// blur はこのリポジトリのオーバーレイ共通の語彙（characters.sass:211-212, 1735-1736）
 	background: var(--panel)
@@ -332,9 +385,32 @@
 	color: var(--fg)
 	font-size: var(--font-size-lg)
 
+.relmap__progress
+	width: min(100%, 18rem)
+	height: .5rem
+	accent-color: var(--accent)
+
 .relmap__stats
+	display: flex
+	flex-wrap: wrap
+	align-items: baseline
+	gap: var(--spacing-xs) var(--spacing-sm)
 	margin: 0
 	font-size: var(--font-size-xs)
+
+.relmap__metric
+	padding: var(--spacing-xs) var(--spacing-sm)
+	border: 1px solid var(--border)
+	border-radius: var(--border-radius-sm)
+	color: var(--muted)
+
+	strong
+		color: var(--accent-bright)
+		font-size: var(--font-size-sm)
+
+.relmap__stats-note
+	flex-basis: 100%
+	margin: 0
 
 .relmap__fatal
 	padding: var(--spacing-xl)
@@ -360,7 +436,7 @@
 		position: sticky
 		top: var(--spacing-md)
 		max-height: calc(100vh - var(--spacing-xl))
-		min-height: 240px
+		min-height: 128px
 		overflow-y: auto
 
 .relmap__inspector-empty
@@ -385,8 +461,11 @@
 	margin: 0 0 var(--spacing-xs)
 	font-size: var(--font-size-xs)
 
-.relmap__inspector-open
-	display: inline-block
+.relmap__inspector .relmap__inspector-open
+	display: inline-flex
+	max-width: 100%
+	min-height: 44px
+	color: var(--bg-deep)
 	margin: var(--spacing-sm) 0 var(--spacing-md)
 
 .relmap__inspector-h3
@@ -396,11 +475,18 @@
 
 .relmap__rel-list
 	margin: 0
-	padding-left: 1.1em
+	padding: 0
+	list-style: none
 	display: flex
 	flex-direction: column
 	gap: var(--spacing-sm)
 	font-size: var(--font-size-sm)
+
+	> li
+		padding: var(--spacing-sm)
+		border: 1px solid var(--border)
+		border-inline-start: 2px solid var(--border-strong)
+		background: var(--bg)
 
 .relmap__rel-labels
 	color: var(--muted)
@@ -533,11 +619,20 @@
 // ==================================================
 
 @media (prefers-reduced-motion: reduce)
-	// キャンバス自身（走査線の ::after）も対象に含める。
-	// 子孫セレクタだけだと擬似要素の animation が止まらない
-	.relmap__canvas,
-	.relmap__canvas::after,
-	.relmap__canvas *
-		animation-duration: 0.01ms !important
-		animation-iteration-count: 1 !important
-		transition-duration: 0.01ms !important
+	.relmap__aux summary::after
+		transition: none
+
+	// 量が未確定でも縞で状態が分かる。OS の減動作設定ではネイティブの走査を止める。
+	.relmap__progress:indeterminate
+		appearance: none
+		border: 0
+		background: repeating-linear-gradient(135deg, var(--border) 0 5px, var(--accent) 5px 7px)
+
+		&::-webkit-progress-bar
+			background: transparent
+
+		&::-webkit-progress-value
+			display: none
+
+		&::-moz-progress-bar
+			background: transparent

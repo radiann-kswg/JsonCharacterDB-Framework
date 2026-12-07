@@ -61,6 +61,12 @@ npm run roleplay:check    # CI: 差分（新規/マージ更新）があれば e
     `render.mjs` は schema / 辞書を知らない純関数のままにしている（`lib/basic-renders/keyedDialogue.js` の
     `buildKeyLabel()` を共用し、キャラシート UI と同じラベルになる）。対象コンテナは
     `$display.wrapper: "keyedDialogueSummary"` を宣言した `$Def_*` から自動収集するため、field 名の分岐は無い。
+    本文（`value_JP` / `value_EN` / `value`）が入っていない要素（キー項目だけを先に入れた枠）は反復せず、
+    枠しか無いリストは条件ブロック `{{#…}}` でも空とみなす（中身の無い見出しを出さない。
+    `render.mjs` の `isBodylessDialogueItem()` / `isEmptyForBlock()`）。この判定は**キー付きの台詞リストだけ**に効く:
+    要素が `$display.role: "dialogueKey"` のキー項目（`Topic` / `Action` 等。build が合成変数 `__dialogueKeyNames`
+    に載せる）に値を持つときだけ枠とみなす。`Height_cm: [{ "value": null, "about_JP": "不詳" }]` のような
+    通常の `{value, about}` 配列や、キー項目を持たない `DialogueExamples` の要素は空扱いしない。
 - 合成変数（build が計算）:
   - `@DisplayName` / `@FormalName` / `@FormalNameCompact` … `*Name` 系の複数名（改行区切り）は
     **1 名ずつ鉤括弧で括る形**（`「87(ヤシナ)」または「87(ハナ)」`）で連結。`DisplayName` は改行が
@@ -233,6 +239,62 @@ Windows のワークツリーは `.gitattributes` の `* text=auto` ＋ `core.au
   「概要（畳込）」＋「性格（保全）」で内容が重複しえます。ツールは創作本文を書き換えないため、重複解消は
   dry-run 差分を見て User が手動整理してください。
 
+## 下流リポジトリの写しの同期（`tools/sync-roleplay-consumers.mjs`）
+
+各リポジトリの `SOUL.md` などは、ここで生成・管理するロールプレイプロンプトを写して作られています。写しは
+命令文・役割・会話の進め方などを各プロジェクト向けに書き換えているため、**キャラクター設定の部分だけ**を
+正本へ合わせます。対応表は `tools/roleplay-consumers.json`（正本 `sources` と写し `consumers`）です。
+
+- 各リポジトリのキャラクターは各リポジトリのものです（零零・57(イズナ)・100(モモ)・錦野舞など）。
+  写しを扇一春へ寄せることはしません。
+- 同期のしかた（`mode`）:
+  - `character-block` … `# あなたが演じる「X」というキャラクターについて` から次の H1 までを正本で置き換える。
+    写し独自の節を残したいときは `keep` に見出し行を挙げる（子見出しごと、直前にあった節の後ろへ戻る。
+    子見出しのうち正本にもあるものは正本の節を使う）。
+    正本に無い節（旧版の `## 「X」の性格` など）は消える。
+    NumberTales-GeneratorsAI（トレッド）と Tarot-byFateLineDealer（錦野舞）は、写し自身の運用ルールが
+    「最新版に無い節はこのファイルの文面を保つ」と定めているため、`## 「X」の性格` を `keep` に挙げている。
+    NumberTales-HTML_CSS の Copilot 自動ロード版 `.github/instructions/roleplay.instructions.md` は圧縮版ではなく
+    正本 `copilot-roleplay-prompt.md` の全文転記なので、`notify` ではなくこのモードで同じブロックへ揃える。
+  - `sections` … 正本のキャラクター設定ブロック配下の節を、同じ見出しの写しの節へ上書きする。写しに無い節は
+    正本の並びで差し込み、`drop` に挙げた節は消す。声カードの表など写し独自の節はそのまま残す
+    （SeventyEight-HTML_CSS のように構成が独自の写し向け）。
+    節末尾の区切り線は写しのものを使う。節を削除したときは直前の節（無ければ前文）に移し、
+    区切り線で終わる節を基準に差し込んだときは新しい節の後ろに移す。
+  - `full` … ファイル全体を正本で置き換える。`replace` で語句を置き換えられる（例: `GitHub Copilot` → `AIエージェント`）。
+  - `notify` … 書き換えない。正本の最終コミットが写しより新しいと「要確認」と表示する（要約版・転記版の写し向け。
+    例: GeneratorsAI の `SOUL.md`、各リポジトリの Copilot 自動ロード用の圧縮版 `.github/instructions/roleplay*.instructions.md`）。
+    最終コミットは git の履歴で見るので、浅いクローン（`--depth 1` など）では正しく比べられず「判定できない」と表示する。
+    正本と写しのクローンで `git fetch --filter=blob:none --unshallow origin` を一度流してから実行する
+    （履歴だけを取るので速い）。
+- `post` を持つリポジトリは、`--write` のたびにそのコマンドを実行する（例: APHRNTs_100 の `.muse/SOUL.md` 再生成、Tarot-byFateLineDealer の外部配布用スキルの写し `plugins/tarot-by-fateline-dealer/` の再生成）。
+  写しが一致していても実行するので、前回 `post` だけが失敗したときは `--write` をもう一度流せば生成物が追いつく。
+  `post` の生成物が古いかどうかは `--check` では分からない。
+- 写しの改行コード（CRLF）と、先頭の空行・末尾改行の有無は写しのまま保ちます。
+
+```sh
+node tools/sync-roleplay-consumers.mjs --root ..                 # 差分の一覧（書き込みなし）
+node tools/sync-roleplay-consumers.mjs --root .. --repo NTsMedalGame --write
+node tools/sync-roleplay-consumers.mjs --root .. --check         # 差分・要確認があれば終了コード 1
+```
+
+- `--root` は兄弟クローンを並べた親フォルダ（既定 `..`）。クローンの名前は対応表の `dir`。各クローンは
+  対応表の `base` ブランチを出しておく。
+- クローンが兄弟フォルダに並んでいない環境（2026-12-05 の移管後の PC など）では、`dir` → クローンの場所を
+  書いた JSON を `--paths <ファイル>` で渡す。省略時は `tools/roleplay-consumers.local.json` があれば読む
+  （Git 管理外。物理パスは環境ごとなので対応表には書かない）。載っていない `dir` は `--root` 配下を見る。
+  相対パスは JSON の置き場所から解決する。
+
+  ```json
+  { "paths": { "APHRNTs_100": "C:/Visual Studio Code UserFile/APHRNTs_100" } }
+  ```
+
+- 結果は `.cache/roleplay-consumers/report.json` にも書き出す（`--json` で標準出力にも出す）。
+- スクリプトは写しのファイルを書き換えるだけで、ブランチ作成・コミット・PR は行いません。毎朝の定期タスクが
+  差分のあるリポジトリに下書き PR を出し、マージは User が行います。
+- 新しい写しを作ったら対応表へ 1 行足します。正本の場所を移したとき（例: 2026-11-28 の `DB_PrimaryHuman`
+  分離）は `sources` を直し、写し側の「最新版の取得」手順に書いたパスも合わせて直してください。
+
 ## テスト
 
 - `tests/roleplay-render.test.js` … テンプレエンジン・フィルタの純関数テスト。
@@ -240,3 +302,6 @@ Windows のワークツリーは `.gitattributes` の `* text=auto` ＋ `core.au
   `diffSections`）の純関数テスト（テンプレ由来節の上書き・手書き独自節の位置保全・冪等）。
 - `tests/data.roleplay-prompts.test.js` … 実データ統合（レンダ成功・未解決なし・冪等性・マーカー非混入・
   出力パス規約・非充填除外・マージの実データ回帰）。
+- `tests/sync-roleplay-consumers.test.js` … 下流の写しの同期（`character-block` / `sections` / `full` の変換・
+  `keep` / `drop` の位置・冪等・CRLF・対応表の正本パスの実在）の純関数テスト。`post` の再試行と `notify` の
+  判定（浅いクローンを含む）は一時フォルダの合成リポジトリで確かめる。

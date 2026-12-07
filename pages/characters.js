@@ -37,6 +37,7 @@ import {
 } from '../lib/viewer-locator.js';
 import { buildBadge, createDictCellLookup, getWorksCode } from '../lib/graph/graph-badge.js';
 import { resolveIndexDef, extractIndexPairs } from '../lib/graph/graph-model.js';
+import { scrambleText } from './lab-motion.js?v=2026.12.05.1';
 import {
 	api,
 	fetchJSON,
@@ -45,7 +46,7 @@ import {
 	resetApiBase,
 	replayRememberedSwInitError
 } from '../lib/page-api-bridge.js?v=2026.11.02.1';
-import '../lib/wrapper-common.js';
+import '../lib/wrapper-common.js?v=2026.12.03.4';
 import '../lib/section-wrapper-common.js';
 import '../lib/basic-renders/calling-common.js';
 import '../lib/basic-renders/type-common.js';
@@ -63,12 +64,14 @@ import '../lib/section-renders/specStats.js';
 import '../lib/section-renders/arcanumSpec.js';
 import '../lib/section-renders/relation.js';
 import '../lib/section-renders/dblink.js';
-import '../lib/section-renders/dbcrosslinkpath.js';
+// 下の 2 本は本 PR で公開 API が増えた（resolveDBCrossLinkPathAll / AI 生成バッジの helper）。
+// characters.html の asset-version と同じ値をクエリに付け、古いモジュールのキャッシュと組み合わさらないようにする。
+import '../lib/section-renders/dbcrosslinkpath.js?v=2026.12.03.3';
 import '../lib/section-renders/calling.js';
 import '../lib/section-renders/storyEra.js';
 import '../lib/section-renders/day.js';
 import '../lib/section-renders/tailsUnit.js';
-import '../lib/section-renders/vrmViewer.js';
+import '../lib/section-renders/vrmViewer.js?v=2026.12.03.3';
 
 // Characters page: fetch from /api/v1 and render list/detail
 
@@ -241,6 +244,25 @@ export function __resolveWorkDirNameForTest(workId) {
 
 export function __resolveImagesRootOverrideForTest(workId) {
 	return resolveImagesRootOverride(workId);
+}
+
+/** 画像別クレジット（`Images_Credits`）とギャラリーのキャプションのテスト用フック */
+export function __formatImageCreditForTest(record, fieldName, rawValue, lang) {
+	return formatImageCredit(record, fieldName, rawValue, lang);
+}
+
+/** work / global の宣言を合流させた AI 生成物判定（VRMs の「AI生成」表示と同じ経路）のテスト用フック */
+export function __isAIGeneratedAssetForTest(record, container, fieldName, rawValue, workTypeDef, globalTypeDef = {}) {
+	return isAIGeneratedAssetWithTypeDefs(record, container, fieldName, rawValue, workTypeDef, globalTypeDef);
+}
+
+/** work / global の宣言を合流させた進捗画像（WIP）判定のテスト用フック */
+export function __isWIPAssetForTest(record, container, fieldName, rawValue, workTypeDef, globalTypeDef = {}) {
+	return isWIPAssetWithTypeDefs(record, container, fieldName, rawValue, workTypeDef, globalTypeDef);
+}
+
+export async function __buildImageGalleryForTest(workId, record, imageFields, dbName = 'Primary', layer = '') {
+	return buildImageGallery(workId, record, imageFields, dbName, layer);
 }
 
 export async function __populateWorksForTest(initialWork) {
@@ -847,19 +869,216 @@ function openImageLightbox(imgData, triggerEl = null) {
 }
 
 /**
+ * 「AI生成」表示の文言を現在の表示言語で返す
+ * @param {string} [lang] - 'jp' | 'en'（省略時は現在のページ言語）
+ * @returns {string}
+ */
+function getAIGenerationLabel(lang = getCurrentPageLanguage()) {
+	return lang === 'en' ? 'AI-generated' : 'AI生成';
+}
+
+/**
+ * 「進捗」（制作途中の画像・モデル）表示の文言を現在の表示言語で返す
+ * @param {string} [lang] - 'jp' | 'en'（省略時は現在のページ言語）
+ * @returns {string}
+ */
+function getWIPLabel(lang = getCurrentPageLanguage()) {
+	return lang === 'en' ? 'WIP' : '進捗';
+}
+
+/**
+ * キャプションや読み上げ用の文言へ「AI生成」「進捗」の注記を付ける
+ * @param {string} text - 元の文言
+ * @param {{ aiGenerated?: boolean, wip?: boolean }} flags - 付ける注記
+ * @param {string} [lang] - 'jp' | 'en'
+ * @returns {string} 注記が無ければ元の文言
+ */
+function appendAssetNotes(text, flags = {}, lang = getCurrentPageLanguage()) {
+	const base = str(text).trim();
+	const labels = [];
+	if (flags.aiGenerated === true) labels.push(getAIGenerationLabel(lang));
+	if (flags.wip === true) labels.push(getWIPLabel(lang));
+	if (!labels.length) return base;
+	const note = labels.join(lang === 'en' ? ', ' : '・');
+	if (!base) return note;
+	return lang === 'en' ? `${base} (${note})` : `${base}（${note}）`;
+}
+
+/**
+ * キャプションや読み上げ用の文言へ「AI生成」の注記を付ける
+ * @param {string} text - 元の文言
+ * @param {string} [lang] - 'jp' | 'en'
+ * @returns {string}
+ */
+function appendAIGenerationNote(text, lang = getCurrentPageLanguage()) {
+	return appendAssetNotes(text, { aiGenerated: true }, lang);
+}
+
+/**
+ * AI 生成物の画像・3Dアバターに重ねる「AI生成」バッジを作る
+ * @param {string} [extraClass] - 位置調整用の追加クラス（例: 'ai-generation-badge--poster'）
+ * @param {{ ariaHidden?: boolean }} [options] - 親要素が aria-label で注記を読み上げるときは true
+ * @returns {HTMLElement}
+ */
+function createAIGenerationBadge(extraClass = '', options = {}) {
+	const props = { class: ['ai-generation-badge', extraClass].filter(Boolean).join(' ') };
+	if (options.ariaHidden) props['aria-hidden'] = 'true';
+	return el('span', props, [getAIGenerationLabel()]);
+}
+
+/**
+ * 進捗画像（制作途中の画像・3Dアバター）に重ねる「進捗」バッジを作る
+ * - 「AI生成」バッジと同時に出るときは、sass の `.ai-generation-badge + .wip-badge` で下にずらす
+ * @param {string} [extraClass] - 位置調整用の追加クラス（例: 'wip-badge--poster'）
+ * @param {{ ariaHidden?: boolean }} [options] - 親要素が aria-label で注記を読み上げるときは true
+ * @returns {HTMLElement}
+ */
+function createWIPBadge(extraClass = '', options = {}) {
+	const props = { class: ['wip-badge', extraClass].filter(Boolean).join(' ') };
+	if (options.ariaHidden) props['aria-hidden'] = 'true';
+	return el('span', props, [getWIPLabel()]);
+}
+
+/**
+ * 画像・3Dアバターの1ファイルが AI 生成物かを判定する。
+ * `pkg/ai-image-policy.mjs` の `isAIGeneratedAsset()` と同じ規則で、ページ側は `pkg/` を読まないため複製している。
+ * - フィールドの宣言が無ければ、ファイル単位の印があっても false（typedef を取得できなかったときも含む）
+ * - フィールド宣言の `isAIGeneration: true` なら、そのフィールドの全ファイル（`_DBCrossLinkPath` 経由も含む）
+ * - レコードの `<container>_AIGeneration[field]` に元の文字列値があれば、そのファイルだけ
+ * - 未指定は AI 生成物として扱わない（表示用の印なので、AI 除外と違い拒否側へ倒さない）
+ * `_DBCrossLinkPath` の参照先フィールドの宣言は、呼び出し側（`buildImageGallery`）が解決結果の
+ * `targetAIGenerated` と合わせて判定する。
+ * @param {Object} record - キャラクターレコード
+ * @param {'Images'|'VRMs'} container - アセットのコンテナ名
+ * @param {string} fieldName - コンテナ内のフィールド名（例: 'concept_PNGName'）
+ * @param {*} rawValue - レコードに書かれた元の値
+ * @param {{ isAIGeneration?: boolean }|null} fieldDecl - そのフィールドの宣言（未宣言なら null）
+ * @returns {boolean}
+ */
+function isAIGeneratedAssetValue(record, container, fieldName, rawValue, fieldDecl) {
+	return isFlaggedAssetValue(record, container, fieldName, rawValue, fieldDecl, 'isAIGeneration', '_AIGeneration');
+}
+
+/**
+ * 画像・3Dアバターの1ファイルが進捗画像（制作途中）かを判定する
+ * - 規則は isAIGeneratedAssetValue() と同じで、宣言は `isWIP`、ファイル単位の印は `<container>_WIP`
+ *   （`pkg/ai-image-policy.mjs` の `isWIPAsset()` と同じ）。表示用の印で、AI 利用の可否には関係しない
+ * @param {Object} record @param {'Images'|'VRMs'} container @param {string} fieldName @param {*} rawValue
+ * @param {{ isWIP?: boolean }|null} fieldDecl
+ * @returns {boolean}
+ */
+function isWIPAssetValue(record, container, fieldName, rawValue, fieldDecl) {
+	return isFlaggedAssetValue(record, container, fieldName, rawValue, fieldDecl, 'isWIP', '_WIP');
+}
+
+/**
+ * isAIGeneratedAssetValue() / isWIPAssetValue() の共通部分
+ * @param {Object} record @param {'Images'|'VRMs'} container @param {string} fieldName @param {*} rawValue
+ * @param {Object|null} fieldDecl - そのフィールドの宣言（未宣言なら null）
+ * @param {'isAIGeneration'|'isWIP'} flag - フィールド宣言の真偽値キー
+ * @param {'_AIGeneration'|'_WIP'} suffix - レコードのファイル単位の印のキー接尾辞
+ * @returns {boolean}
+ */
+function isFlaggedAssetValue(record, container, fieldName, rawValue, fieldDecl, flag, suffix) {
+	if (!fieldDecl || typeof fieldDecl !== 'object') return false;
+	if (fieldDecl[flag] === true) return true;
+	if (typeof rawValue !== 'string') return false;
+	const marks = record?.[`${container}${suffix}`];
+	const listed = marks && typeof marks === 'object' ? marks[fieldName] : null;
+	return Array.isArray(listed) && listed.includes(rawValue);
+}
+
+/**
+ * typedef($DefType) からトップレベルのアセットコンテナ（`Images` / `VRMs`）の子要素宣言を取り出す
+ * - work と global の両方を見て、work → global の順に連結して返す（同じフィールドが両方にあれば両方入る）。
+ *   `isAIGeneration` はどちらか一方の宣言にあれば有効なので、片方だけを採ると宣言を落とす
+ *   （`pkg/ai-image-policy.mjs` の `isAIGeneratedAsset` と同じ合流方法）。
+ * @param {'Images'|'VRMs'} container
+ * @param {Object|Array} workTypeDef
+ * @param {Object|Array} [globalTypeDef]
+ * @returns {Array<Object>} 子要素の宣言（見つからなければ空配列）
+ */
+function getAssetContainerFieldDefs(container, workTypeDef, globalTypeDef = {}) {
+	const pickDefArray = (def) => {
+		if (!def) return null;
+		if (Array.isArray(def)) return def;
+		if (Array.isArray(def?.$DefType)) return def.$DefType;
+		if (Array.isArray(def?.typedef?.$DefType)) return def.typedef.$DefType;
+		if (Array.isArray(def?.global)) return def.global;
+		return null;
+	};
+	const merged = [];
+	for (const def of [workTypeDef, globalTypeDef]) {
+		const entry = pickDefArray(def)?.find((item) => item?.hashTag === container && Array.isArray(item.$type));
+		if (entry) merged.push(...entry.$type.filter((child) => child && typeof child === 'object'));
+	}
+	return merged;
+}
+
+/**
+ * 同じフィールド名の宣言が複数（work と global）あるとき、AI 生成物・進捗画像の判定に使う 1 つの宣言へまとめる
+ * - 最初の宣言（work 優先）を元に、`isAIGeneration` / `isWIP` はどれか 1 つでも true なら true にする
+ * - 宣言が無ければ null
+ * @param {Array<Object>} fieldDefs - getAssetContainerFieldDefs() の戻り値
+ * @param {string} fieldName
+ * @returns {Object|null}
+ */
+function pickAssetFieldDecl(fieldDefs, fieldName) {
+	const declared = (Array.isArray(fieldDefs) ? fieldDefs : []).filter((def) => def?.hashTag === fieldName);
+	if (!declared.length) return null;
+	return {
+		...declared[0],
+		isAIGeneration: declared.some((def) => def.isAIGeneration === true),
+		isWIP: declared.some((def) => def.isWIP === true)
+	};
+}
+
+/**
+ * work / global の typedef を合流させて、アセット（`Images` / `VRMs`）の 1 ファイルが AI 生成物かを判定する
+ * - 宣言の合流は getAssetContainerFieldDefs() + pickAssetFieldDecl()、判定は isAIGeneratedAssetValue()
+ * @param {Object} record @param {'Images'|'VRMs'} container @param {string} fieldName @param {*} rawValue
+ * @param {Object|Array} workTypeDef @param {Object|Array} [globalTypeDef]
+ * @returns {boolean}
+ */
+function isAIGeneratedAssetWithTypeDefs(record, container, fieldName, rawValue, workTypeDef, globalTypeDef = {}) {
+	const fieldDefs = getAssetContainerFieldDefs(container, workTypeDef, globalTypeDef);
+	return isAIGeneratedAssetValue(record, container, fieldName, rawValue, pickAssetFieldDecl(fieldDefs, fieldName));
+}
+
+/**
+ * work / global の typedef を合流させて、アセット（`Images` / `VRMs`）の 1 ファイルが進捗画像かを判定する
+ * @param {Object} record @param {'Images'|'VRMs'} container @param {string} fieldName @param {*} rawValue
+ * @param {Object|Array} workTypeDef @param {Object|Array} [globalTypeDef]
+ * @returns {boolean}
+ */
+function isWIPAssetWithTypeDefs(record, container, fieldName, rawValue, workTypeDef, globalTypeDef = {}) {
+	const fieldDefs = getAssetContainerFieldDefs(container, workTypeDef, globalTypeDef);
+	return isWIPAssetValue(record, container, fieldName, rawValue, pickAssetFieldDecl(fieldDefs, fieldName));
+}
+
+/**
  * ギャラリー用の拡大ボタン付き画像カードを生成
- * @param {{url?: string, alt?: string, caption?: string}} imgData
+ * @param {{url?: string, alt?: string, caption?: string, aiGenerated?: boolean, wip?: boolean}} imgData
+ *   `aiGenerated: true` なら「AI生成」、`wip: true` なら「進捗」のバッジを重ね、
+ *   読み上げ文言と拡大表示のキャプションにも注記する
  * @returns {HTMLElement}
  */
 function createGalleryImageItem(imgData) {
 	const lang = getCurrentPageLanguage();
+	const aiGenerated = imgData?.aiGenerated === true;
+	const wip = imgData?.wip === true;
+	const notes = { aiGenerated, wip };
 	const altText = str(imgData?.alt).trim() || (lang === 'en' ? 'Image' : '画像');
 	const captionText = str(imgData?.caption).trim();
-	const previewLabel = captionText || altText;
+	// 注記は元の文言（altText / captionText）に 1 回だけ付ける。キャプションが無いときに alt と二重にしない
+	const imageAlt = appendAssetNotes(altText, notes, lang);
+	const previewLabel = appendAssetNotes(captionText || altText, notes, lang);
 	const zoomLabel = lang === 'en' ? `${previewLabel} (zoom)` : `${previewLabel} を拡大表示`;
 	const zoomHint = lang === 'en' ? 'Zoom' : '拡大';
+	const lightboxCaption = previewLabel;
 
-	return el('div', { class: 'image-item' }, [
+	const itemClass = ['image-item', aiGenerated ? 'image-item--ai-generated' : '', wip ? 'image-item--wip' : ''].filter(Boolean).join(' ');
+	return el('div', { class: itemClass }, [
 		el('button', {
 			type: 'button',
 			class: 'image-zoom-trigger',
@@ -867,18 +1086,30 @@ function createGalleryImageItem(imgData) {
 			title: previewLabel,
 			onclick: (event) => openImageLightbox({
 				url: imgData?.url,
-				alt: altText,
-				caption: captionText || altText
+				alt: imageAlt,
+				caption: lightboxCaption
 			}, event.currentTarget)
 		}, [
 			el('img', {
 				src: imgData?.url || '',
-				alt: altText,
+				alt: imageAlt,
 				loading: 'lazy',
-				title: previewLabel
+				title: previewLabel,
+				onerror: (event) => {
+					const trigger = event.currentTarget.parentElement;
+					const wasFocused = trigger === document.activeElement;
+					const unavailable = el('div', {
+						class: 'image-unavailable', tabindex: -1, role: 'img', 'aria-label': `${imageAlt} / ${ui().noImage}`
+					}, [ui().noImage]);
+					trigger.replaceWith(unavailable);
+					if (wasFocused) unavailable.focus({ preventScroll: true });
+				}
 			}),
+			// ボタンの aria-label が注記を読み上げるので、バッジ自体は読み上げ対象から外す
+			aiGenerated ? createAIGenerationBadge('', { ariaHidden: true }) : null,
+			wip ? createWIPBadge('', { ariaHidden: true }) : null,
 			el('span', { class: 'image-zoom-hint', 'aria-hidden': 'true' }, [zoomHint])
-		]),
+		].filter(Boolean)),
 		captionText ? el('div', { class: 'caption' }, [captionText]) : null
 	].filter(Boolean));
 }
@@ -2206,6 +2437,8 @@ function buildIndexChipItems(rec, indexDef, metaForLookup = null, globalDefType 
 function extractImageFields(workTypeDef, globalTypeDef = {}) {
 	const imageFields = [];
 	const processedFields = new Set(); // Avoid duplicates
+	// Images コンテナの子要素は hashTag → fieldSpec を覚えておき、重複宣言の isAIGeneration を合流させる
+	const imageContainerSpecs = new Map();
 
 	console.log('🖼️ Enhanced image field extraction:', { workTypeDef, globalTypeDef });
 
@@ -2262,6 +2495,13 @@ function extractImageFields(workTypeDef, globalTypeDef = {}) {
 			if (item.hashTag === 'Images' && Array.isArray(item.$type)) {
 				console.log(`🎯 Found ${item.hashTag} container (${source}):`, item.$type);
 				for (const child of item.$type) {
+					// 同じフィールドが global と work の両方で宣言されているとき、表示仕様は先に見た方を使うが、
+					// isAIGeneration / isWIP はどちらかにあれば有効にする（宣言の合流は pkg/ai-image-policy.mjs と同じ）
+					if (child?.hashTag && imageContainerSpecs.has(child.hashTag)) {
+						const known = imageContainerSpecs.get(child.hashTag);
+						if (child.isAIGeneration === true) known.isAIGeneration = true;
+						if (child.isWIP === true) known.isWIP = true;
+					}
 					if (child.hashTag && !processedFields.has(child.hashTag)) {
 						const { category, priority } = getImageCategory(child.hashTag, child.$type);
 						const jpLabel = child.hashTag_JP || child.hashtag_JP || '';
@@ -2280,10 +2520,15 @@ function extractImageFields(workTypeDef, globalTypeDef = {}) {
 							priority,
 							// typedef($DefType) の宣言順を保持する push インデックス（画像表示順の正）
 							order: imageFields.length,
+							// フィールド単位の AI 生成物宣言（全ファイルに「AI生成」を表示する）
+							isAIGeneration: child.isAIGeneration === true,
+							// フィールド単位の進捗画像宣言（全ファイルに「進捗」を表示する）
+							isWIP: child.isWIP === true,
 							source
 						};
 						imageFields.push(fieldSpec);
 						processedFields.add(child.hashTag);
+						imageContainerSpecs.set(child.hashTag, fieldSpec);
 						console.log(`✅ Added image field (${source}):`, fieldSpec);
 					}
 				}
@@ -4484,7 +4729,9 @@ async function getCrossLinkTargetImageFields(workKey) {
  * @param {string} targetWorkId - '#Works_XXX' 形式
  * @param {string} targetDB - 参照先DB名
  * @param {string} targetField - 参照先の画像フィールド名
- * @returns {Promise<{field:string,folderHint:string|null,type:string,category:string,layer:string}|null>}
+ * 参照先フィールドの `isAIGeneration` も返す。参照元フィールドに宣言が無くても、参照先のフィールド単位の
+ * 生成指定をギャラリー・ポスターの「AI生成」表示へ反映するため。
+ * @returns {Promise<{field:string,folderHint:string|null,type:string,category:string,layer:string,isAIGeneration:boolean}|null>}
  */
 async function resolveTargetImageFieldMeta(targetWorkId, targetDB, targetField) {
 	const [fields, targetWorkMeta] = await Promise.all([
@@ -4494,7 +4741,15 @@ async function resolveTargetImageFieldMeta(targetWorkId, targetDB, targetField) 
 	const match = fields.find((f) => f.field === targetField);
 	if (!match) return null;
 	const layer = String(findDbCatalogEntry(targetWorkMeta, targetDB)?.DB_Layer || '').trim();
-	return { field: match.field, folderHint: match.folderHint || null, type: match.type, category: match.category, layer };
+	return {
+		field: match.field,
+		folderHint: match.folderHint || null,
+		type: match.type,
+		category: match.category,
+		layer,
+		isAIGeneration: match.isAIGeneration === true,
+		isWIP: match.isWIP === true
+	};
 }
 
 /**
@@ -4518,33 +4773,117 @@ async function isCrossLinkTargetHidden(targetWorkId, targetDB) {
 }
 
 /**
- * 画像フィールドの1要素値（文字列 or `_DBCrossLinkPath` wrapper）を実際の画像URLへ解決する。
- * - 文字列: 従来通り buildImagePath（同一DB内の相対パス解決）
+ * `_DBCrossLinkPath` で `_DB` を省略し `_Work` を DB 名として読み替えたとき、
+ * その DB が対象作品のカタログ（作品別 db_meta.json の `Databases`）にあるかを確認する。
+ * @param {string} targetWorkId - '#Works_XXX' 形式
+ * @param {string} targetDB - 読み替えた DB 名
+ * @returns {Promise<boolean>}
+ */
+async function hasCrossLinkTargetDB(targetWorkId, targetDB) {
+	const targetWorkMeta = await fetchWorkMeta(targetWorkId);
+	return !!findDbCatalogEntry(targetWorkMeta, targetDB);
+}
+
+/**
+ * 画像フィールドの1要素値（文字列 or `_DBCrossLinkPath` wrapper）を、画像URLと参照先の生成指定の組へ解決する。
+ * - 文字列: 従来通り buildImagePath（同一DB内の相対パス解決）。結果は 0〜1 件
  * - `_DBCrossLinkPath` wrapper: DBCrossLinkPathResolver でターゲットWork/DBの folderHint を解決し、
- *   ターゲット自身の work/db/folderHint を使って絶対パスを構築する（1ホップのみ）
- * poster解決（resolveImageFromFields）とギャラリー解決（buildImageGallery）の両方から共通利用し、
+ *   ターゲット自身の work/db/folderHint を使って絶対パスを構築する（1ホップのみ）。
+ *   `_IsoPath` が配列なら 1 wrapper から複数件を返す
+ * `targetAIGenerated` は wrapper の参照先フィールドが `isAIGeneration: true` のとき true。1 wrapper の
+ * `_IsoPath` は同じフィールドを指すので、全件に同じ値が付く。
  * wrapperオブジェクトが誤って buildImagePath に渡り "[object Object].png" になることも防ぐ。
  * @param {string} workId @param {string} dbName @param {Object} field @param {*} val @param {string} layer
- * @returns {Promise<string>} 解決できなければ空文字列
+ * `targetWIP` も同様に、参照先フィールドが `isWIP: true` のとき true。
+ * @returns {Promise<Array<{url: string, targetAIGenerated: boolean, targetWIP: boolean}>>} 解決できなければ空配列
  */
-async function resolveImageValueToUrl(workId, dbName, field, val, layer = '') {
+async function resolveImageValueToEntries(workId, dbName, field, val, layer = '') {
 	const resolver = globalThis.DBCrossLinkPathResolver;
 	if (resolver?.isDBCrossLinkPathWrapper?.(val)) {
-		const url = await resolver.resolveDBCrossLinkPath(val, {
+		let targetAIGenerated = false;
+		let targetWIP = false;
+		const resolveOptions = {
 			currentWorkId: workId,
 			currentDbName: dbName,
 			currentFieldName: field?.field,
 			resolveTargetImageField: resolveTargetImageFieldMeta,
 			isTargetHidden: isCrossLinkTargetHidden,
-			buildPath: (targetWorkId, targetDB, fieldMeta, isoPath, targetLayer) =>
-				buildImagePath(resolveWorkDirName(targetWorkId), targetDB, fieldMeta, isoPath, targetLayer, resolveImagesRootOverride(targetWorkId))
-		});
-		return url || '';
+			hasTargetDB: hasCrossLinkTargetDB,
+			buildPath: (targetWorkId, targetDB, fieldMeta, isoPath, targetLayer) => {
+				if (fieldMeta?.isAIGeneration === true) targetAIGenerated = true;
+				if (fieldMeta?.isWIP === true) targetWIP = true;
+				return buildImagePath(resolveWorkDirName(targetWorkId), targetDB, fieldMeta, isoPath, targetLayer, resolveImagesRootOverride(targetWorkId));
+			}
+		};
+		// 旧版の resolver（`_IsoPath` 配列に未対応）がキャッシュから読まれた場合も、1 件の解決で表示を続ける
+		const urls = typeof resolver.resolveDBCrossLinkPathAll === 'function'
+			? await resolver.resolveDBCrossLinkPathAll(val, resolveOptions)
+			: [await resolver.resolveDBCrossLinkPath?.(val, resolveOptions)];
+		return Array.isArray(urls) ? urls.filter(Boolean).map((url) => ({ url, targetAIGenerated, targetWIP })) : [];
 	}
 	if (typeof val === 'string') {
-		return buildImagePath(resolveWorkDirName(workId), dbName, field, val, layer, resolveImagesRootOverride(workId)) || '';
+		const url = buildImagePath(resolveWorkDirName(workId), dbName, field, val, layer, resolveImagesRootOverride(workId));
+		return url ? [{ url, targetAIGenerated: false, targetWIP: false }] : [];
 	}
-	return '';
+	return [];
+}
+
+/**
+ * 画像フィールドの1要素値を画像URLの配列へ解決する（`resolveImageValueToEntries` の URL だけを返す）。
+ * @param {string} workId @param {string} dbName @param {Object} field @param {*} val @param {string} layer
+ * @returns {Promise<string[]>} 解決できなければ空配列
+ */
+async function resolveImageValueToUrls(workId, dbName, field, val, layer = '') {
+	const entries = await resolveImageValueToEntries(workId, dbName, field, val, layer);
+	return entries.map((entry) => entry.url);
+}
+
+/**
+ * 画像フィールドの1要素値を先頭の画像URLへ解決する（poster 用。resolveImageFromFields から使う）。
+ * @param {string} workId @param {string} dbName @param {Object} field @param {*} val @param {string} layer
+ * @returns {Promise<string>} 解決できなければ空文字列
+ */
+async function resolveImageValueToUrl(workId, dbName, field, val, layer = '') {
+	const urls = await resolveImageValueToUrls(workId, dbName, field, val, layer);
+	return urls[0] || '';
+}
+
+/**
+ * 画像フィールドの値（配列 or 単体）を、要素ごとに URL へ展開して 1 本の配列にまとめる。
+ * 各 URL には展開元の値（`rawValue`）と、`_DBCrossLinkPath` の参照先フィールドの生成指定
+ * （`targetAIGenerated` / `targetWIP`）を添える。ファイル単位の AI 生成物指定（`Images_AIGeneration`）は
+ * 元の文字列値で照合し、参照先のフィールド単位の指定は解決結果から読むため。
+ * `_DBCrossLinkPath` の配列 `_IsoPath` は複数件へ展開されるため、キャプションの「(i/n)」は
+ * 展開後の件数で数える。
+ * @param {string} workId @param {string} dbName @param {Object} field @param {Array} values @param {string} layer
+ * @returns {Promise<Array<{url: string, rawValue: *, targetAIGenerated: boolean, targetWIP: boolean}>>}
+ */
+async function expandImageValuesToEntries(workId, dbName, field, values, layer = '') {
+	const entries = [];
+	for (const val of values) {
+		if (!val) continue;
+		const resolved = await resolveImageValueToEntries(workId, dbName, field, val, layer);
+		if (resolved.length) entries.push(...resolved.map(({ url, targetAIGenerated, targetWIP }) => ({ url, rawValue: val, targetAIGenerated, targetWIP })));
+		else console.log(`❌ Failed to build path for field: ${field?.field}, value:`, val);
+	}
+	return entries;
+}
+
+/**
+ * 画像1枚分の作者クレジット文字列を shared 層の built-in helper から受け取る。
+ *
+ * @description `Images_Credits` の解釈・整形は `lib/wrapper-common.js` の
+ * `CharacterValueWrapperRegistry.formatImageCredit` に集約している。ここは呼び出すだけで、
+ * レジストリが無い環境では空文字（＝従来どおりのキャプション）を返す。
+ * @param {Object} record - キャラクターレコード
+ * @param {string} fieldName - 画像フィールド名
+ * @param {*} rawValue - 画像フィールドの1要素
+ * @param {string} lang - 'jp' | 'en'
+ * @returns {string} クレジット文字列（該当なしは空文字）
+ */
+function formatImageCredit(record, fieldName, rawValue, lang) {
+	const text = getCharacterValueWrapperRegistry()?.formatImageCredit?.(record, fieldName, rawValue, lang);
+	return typeof text === 'string' ? text : '';
 }
 
 /**
@@ -4554,7 +4893,7 @@ async function resolveImageValueToUrl(workId, dbName, field, val, layer = '') {
  * @param {Object} record - Character record
  * @param {Array} imageFields - Image field specifications from extractImageFields
  * @param {string} dbName - Database name (e.g., 'Primary', 'Secondary', etc.)
- * @returns {Promise<Array>} Array of {url, caption, type, alt, category} objects
+ * @returns {Promise<Array>} Array of {url, caption, type, alt, category, priority, aiGenerated, wip} objects
  */
 async function buildImageGallery(workId, record, imageFields, dbName = 'Primary', layer = '') {
 	const images = [];
@@ -4594,32 +4933,35 @@ async function buildImageGallery(workId, record, imageFields, dbName = 'Primary'
 			priority: field.priority
 		});
 
-		for (let i = 0; i < values.length; i++) {
-			const val = values[i];
-			if (!val) continue;
-			const lang = getCurrentPageLanguage();
-			const fieldLabel = (lang === 'en')
-				? (field.labelEN || field.labelJP || field.label || field.field)
-				: (field.labelJP || field.labelEN || field.label || field.field);
+		const lang = getCurrentPageLanguage();
+		const fieldLabel = (lang === 'en')
+			? (field.labelEN || field.labelJP || field.label || field.field)
+			: (field.labelJP || field.labelEN || field.label || field.field);
 
-			// Use the enhanced resolveImageValueToUrl (buildImagePath + `_DBCrossLinkPath` 解決)
-			const url = await resolveImageValueToUrl(workId, dbName, field, val, layer);
+		// buildImagePath + `_DBCrossLinkPath` 解決。配列 `_IsoPath` は複数件に展開される
+		const entries = await expandImageValuesToEntries(workId, dbName, field, values, layer);
+		const showIndex = entries.length > 1;
 
-			if (url) {
-				const imageItem = {
-					url,
-					caption: fieldLabel + (isArray && values.length > 1 ? ` (${i + 1}/${values.length})` : ''),
-					type: field.field,
-					alt: `${fieldLabel} - ${record.Name || record.FormalName || 'Character'}`,
-					category: field.category,
-					priority: field.priority
-				};
+		for (let i = 0; i < entries.length; i++) {
+			const { url, rawValue, targetAIGenerated, targetWIP } = entries[i];
+			const credit = formatImageCredit(record, field.field, rawValue, lang);
+			const imageItem = {
+				url,
+				caption: fieldLabel + (showIndex ? ` (${i + 1}/${entries.length})` : '') + (credit ? ` ${credit}` : ''),
+				type: field.field,
+				alt: `${fieldLabel} - ${record.Name || record.FormalName || 'Character'}`,
+				category: field.category,
+				priority: field.priority,
+				// 参照元フィールドの宣言・ファイル単位の指定に加え、`_DBCrossLinkPath` の参照先フィールドの宣言も見る
+				aiGenerated: targetAIGenerated === true
+					|| isAIGeneratedAssetValue(record, 'Images', field.field, rawValue, field),
+				// 進捗画像も同じ経路で判定する（表示用の印。AI 利用の可否には関係しない）
+				wip: targetWIP === true
+					|| isWIPAssetValue(record, 'Images', field.field, rawValue, field)
+			};
 
-				images.push(imageItem);
-				console.log(`✅ Added gallery image: ${field.field} -> ${url}`);
-			} else {
-				console.log(`❌ Failed to build path for field: ${field.field}, value: ${val}`);
-			}
+			images.push(imageItem);
+			console.log(`✅ Added gallery image: ${field.field} -> ${url}`);
 		}
 	}
 
@@ -4633,32 +4975,32 @@ async function buildImageGallery(workId, record, imageFields, dbName = 'Primary'
 		if (keyLower.includes('png') || keyLower.includes('image') || keyLower.includes('photo')) {
 			const vals = Array.isArray(value) ? value : [value];
 
-			for (let i = 0; i < vals.length; i++) {
-				const val = vals[i];
-				if (!val) continue;
+			// Create a fallback field definition
+			const fallbackField = {
+				field: key,
+				category: 'other',
+				priority: 99,
+				label: key
+			};
 
-				// Create a fallback field definition
-				const fallbackField = {
-					field: key,
+			const entries = await expandImageValuesToEntries(workId, dbName, fallbackField, vals, layer);
+			for (let i = 0; i < entries.length; i++) {
+				const { url, rawValue, targetAIGenerated, targetWIP } = entries[i];
+				const imageItem = {
+					url,
+					caption: `${key}${entries.length > 1 ? ` (${i + 1}/${entries.length})` : ''}`,
+					type: key,
+					alt: `${key} - ${record.Name || record.FormalName || 'Character'}`,
 					category: 'other',
 					priority: 99,
-					label: key
+					// typedef 未宣言のキーはファイル単位の指定を読まない（未宣言は false。`pkg` の `isAIGeneratedAsset()` と同じ）。
+					// `_DBCrossLinkPath` の参照先フィールドの宣言だけを見る
+					aiGenerated: targetAIGenerated === true,
+					wip: targetWIP === true
 				};
 
-				const url = await resolveImageValueToUrl(workId, dbName, fallbackField, val, layer);
-				if (url) {
-					const imageItem = {
-						url,
-						caption: `${key}${vals.length > 1 ? ` (${i + 1}/${vals.length})` : ''}`,
-						type: key,
-						alt: `${key} - ${record.Name || record.FormalName || 'Character'}`,
-						category: 'other',
-						priority: 99
-					};
-
-					images.push(imageItem);
-					console.log(`✅ Added fallback gallery image: ${key} -> ${url}`);
-				}
+				images.push(imageItem);
+				console.log(`✅ Added fallback gallery image: ${key} -> ${url}`);
 			}
 		}
 	}
@@ -4810,7 +5152,6 @@ function getUiCopyByLanguage(lang) {
 			openRelations: 'Open relations map',
 			noImage: 'No image',
 			gallery: 'Gallery',
-			noGalleryImages: 'No image data',
 			moreImages: 'Show {n} more images',
 			basicInfo: 'Basic Info',
 			profile: 'Profile',
@@ -4849,7 +5190,6 @@ function getUiCopyByLanguage(lang) {
 		openRelations: '相関図を開く',
 		noImage: '画像なし',
 		gallery: '画像ギャラリー',
-		noGalleryImages: '画像データがありません',
 		moreImages: 'さらに {n} 枚の画像を表示',
 		basicInfo: '基本情報',
 		profile: 'プロフィール/テキスト',
@@ -4888,6 +5228,7 @@ function applyStaticTextLanguage() {
 	setText('#label-debug', copy.debug);
 	setText('#label-meta-work', copy.metaWork);
 	setText('#label-meta-db', copy.metaDb);
+	setText('#label-meta-overview', lang === 'en' ? 'Work and database information' : '作品・DB情報');
 	setText('#label-list-title', copy.listTitle);
 	setText('#list-empty', copy.listEmpty);
 	setText('#btn-back', copy.back);
@@ -4941,6 +5282,17 @@ function resolveDbCoverImageUrl(workId, dbEntry) {
 }
 
 async function renderSelectionMeta(workKey, dbKey) {
+	const tabs = $('#db-tabs');
+	for (const tab of tabs?.children || []) {
+		tab.setAttribute('aria-pressed', String(tab.dataset.db === dbKey));
+	}
+	const selectedTab = tabs?.querySelector('[aria-pressed="true"]');
+	if (selectedTab) {
+		// 横に収まりきらない端末でも、直リンク先の DB を見失わないようにする。
+		const left = selectedTab.offsetLeft - 7;
+		const right = selectedTab.offsetLeft + selectedTab.offsetWidth + 7;
+		tabs.scrollLeft = Math.min(left, Math.max(tabs.scrollLeft, right - tabs.clientWidth));
+	}
 	const root = $('#meta-overview');
 	if (!root) return;
 
@@ -5368,32 +5720,6 @@ function resolveImageStatically(workId, rec, dbName, layer = '') {
 }
 
 /**
- * Load more images in gallery (performance optimization)
- * @param {string} workId - Work identifier
- * @param {Object} rec - Character record
- * @param {Array} imageFields - Image field definitions
- * @param {string} dbName - Database name
- * @param {Object} fieldLabelMap - Field label mapping
- * @param {Object} workMeta - Work metadata
- * @param {Object} globalDefType - Global type definitions
- */
-async function loadMoreImages(workId, rec, imageFields, dbName, fieldLabelMap, workMeta, globalDefType, layer = '') {
-	const galleryImages = await buildImageGallery(workId, rec, imageFields, dbName, layer);
-	const imageGrid = document.querySelector('.image-grid');
-	const moreButton = document.querySelector('.image-more');
-
-	if (imageGrid && moreButton) {
-		// Remove the "more" button
-		moreButton.remove();
-
-		// Add remaining images
-		galleryImages.slice(6).forEach(imgData => {
-			imageGrid.appendChild(createGalleryImageItem(imgData));
-		});
-	}
-}
-
-/**
  * Convert value to string safely
  * @param {*} v - Any value
  * @returns {string} String representation
@@ -5555,6 +5881,11 @@ async function renderList(records, workId, onOpen, imageFields = null) {
 	}
 
 	const filteredRecords = records.filter(r => matchFilter(r, filter));
+	const progress = shouldShowProgress ? $('#loading-indicator progress') : null;
+	if (progress && filteredRecords.length) {
+		progress.max = filteredRecords.length;
+		progress.value = 0;
+	}
 
 	// 一覧の並び順: typedef で `$display.listOrder` を宣言したフィールドの辞書（$EnumDef_<field>）宣言を見る
 	// - `isListTop` は 3 値: true = 同一グループとして最上位（折りたたまない） / null(未指定) = 中間 / false = 末尾
@@ -5726,7 +6057,7 @@ async function renderList(records, workId, onOpen, imageFields = null) {
 							onclick: (ev) => {
 								ev.preventDefault();
 								ev.stopPropagation();
-								onOpen(r);
+								onOpen(r, ev);
 							}
 						}, [item.text])
 						: el('span', { class: 'chip accent' }, item.text)
@@ -5740,8 +6071,12 @@ async function renderList(records, workId, onOpen, imageFields = null) {
 			tabindex: 0,
 			// スタガー遅延は CSS 側（.fade-in の --i）で算出・上限制御する。再描画時は .fade-in が外れるので --i は無害
 			style: `--i: ${i}`,
-			onkeydown: (ev) => { if (ev.key === 'Enter') onOpen(r); },
-			onclick: () => onOpen(r)
+			onkeydown: (ev) => {
+				if (ev.target !== ev.currentTarget || !['Enter', ' '].includes(ev.key)) return;
+				ev.preventDefault();
+				onOpen(r, ev);
+			},
+			onclick: (ev) => onOpen(r, ev)
 		}, [
 			badgeText ? el('span', { class: 'grid-item__badge' }, [badgeText]) : null,
 			img ? el('img', {
@@ -5766,12 +6101,14 @@ async function renderList(records, workId, onOpen, imageFields = null) {
 		// setTimeout(0) はバックグラウンドタブで 1 秒単位に間引かれ、105 件 × 5 件ごとの yield で
 		// 描画が 15〜20 秒かかっていた（本番実測）。MessageChannel は間引きの対象外
 		if (shouldShowProgress && i % 20 === 19) {
+			if (progress) progress.value = i + 1;
 			await yieldToMain();
 		}
 	}
 	listPaintedOnce = true;
 
 	if (shouldShowProgress) {
+		if (progress) progress.value = filteredRecords.length;
 		hideLoadingIndicator();
 	}
 
@@ -5899,10 +6236,10 @@ async function loadDetailRenderContext(workId, dbName, cached = {}) {
  * @param {string} dbName - DB 名
  * @param {Array} imageFields - `extractImageFields()` の結果
  * @param {Object} ctx - `loadDetailRenderContext()` の戻り値
- * @returns {Promise<{left: HTMLElement, posterEl: HTMLElement|null, galleryEl: HTMLElement|null}>}
+ * @returns {Promise<HTMLElement>} ポスターとギャラリーを含む画像欄
  */
 async function buildDetailImageSection(workId, rec, dbName, imageFields, ctx) {
-	const { currentLayerName, fieldLabelMap, metaForLookup, globalDefType, workMeta } = ctx;
+	const { currentLayerName, fieldLabelMap, metaForLookup, globalDefType } = ctx;
 
 	// Enhanced poster image with dynamic resolution
 	const poster = await imageFromRecord(workId, rec, dbName, imageFields, currentLayerName);
@@ -5916,45 +6253,47 @@ async function buildDetailImageSection(workId, rec, dbName, imageFields, ctx) {
 		imageFieldCount: imageFields.length
 	});
 
-	// Create left section with poster and gallery - optimized loading
-	const imageSection = [
+	// ポスターは「宣言順で最初に解決できた画像」なので、ギャラリーで同じ URL を持つ最初の項目が出どころになる。
+	// その項目が AI 生成物・進捗画像なら、ポスターの代替テキストに注記を付け、「AI生成」「進捗」バッジも重ねる。
+	const posterSource = poster ? galleryImages.find((imgData) => imgData.url === poster) : null;
+	const posterAlt = `${getRecordPrimaryTitle(rec) || 'Character'} poster`;
+	const placeholder = () => el('div', { class: 'poster placeholder' }, [ui().noImage]);
+
+	const posterFrame = el('div', { class: 'detail-hero__portrait' }, [
 		poster ? el('img', {
 			class: 'poster',
 			src: poster,
-			alt: `${getRecordPrimaryTitle(rec) || 'Character'} poster`,
-			loading: 'lazy'
-		}) : el('div', { class: 'poster placeholder' }, [ui().noImage]),
-		galleryImages.length > 0 ? el('div', { class: 'image-gallery' }, [
-			el('h4', {}, [getFieldLabel('Gallery', fieldLabelMap, metaForLookup, globalDefType, ui().gallery)]),
-			el('div', { class: 'image-grid' }, galleryImages.slice(0, 6).map(imgData => // Limit initial images for performance
-				createGalleryImageItem(imgData)
-			).concat(
-				galleryImages.length > 6 ? [
-					el('div', { class: 'image-more', style: 'text-align: center; padding: 10px;' }, [
-						el('button', {
-							type: 'button',
-							onclick: () => {
-								loadMoreImages(workId, rec, imageFields, dbName, fieldLabelMap, workMeta, globalDefType, currentLayerName)
-									.catch((e) => console.warn('⚠️ Failed to load more images:', e));
-							}
-						}, [ui().moreImages.replace('{n}', String(galleryImages.length - 6))])
-					])
-				] : []
-			))
-		]) : el('div', { class: 'image-gallery' }, [
-			el('h4', {}, [getFieldLabel('Gallery', fieldLabelMap, metaForLookup, globalDefType, ui().gallery)]),
-			el('div', { class: 'no-images', style: 'padding: 20px; text-align: center; color: var(--muted);' }, [
-				ui().noGalleryImages
-			])
-		])
-	].filter(Boolean);
+			alt: appendAssetNotes(posterAlt, { aiGenerated: posterSource?.aiGenerated === true, wip: posterSource?.wip === true }),
+			loading: 'lazy',
+			onerror: (event) => event.currentTarget.parentElement.replaceChildren(placeholder())
+		}) : placeholder(),
+		posterSource?.aiGenerated ? createAIGenerationBadge('ai-generation-badge--poster') : null,
+		posterSource?.wip ? createWIPBadge('wip-badge--poster') : null
+	]);
+	if (!galleryImages.length) return el('div', { class: 'detail-hero__media' }, [posterFrame]);
 
-	return {
-		left: el('div', {}, imageSection),
-		// ヒーロー帯用にポスター/ギャラリーを個別参照（imageSection[0]=poster, [1]=gallery）
-		posterEl: imageSection[0] || null,
-		galleryEl: imageSection[1] || null
-	};
+	const galleryTitle = getFieldLabel('Gallery', fieldLabelMap, metaForLookup, globalDefType, ui().gallery);
+	const remainingImages = galleryImages.slice(6);
+	const more = remainingImages.length ? el('div', { class: 'image-more' }, [
+		el('button', {
+			type: 'button',
+			onclick: (event) => {
+				// 追加画像は操作したギャラリーに展開し、消えるボタンからフォーカスを移す。
+				const items = remainingImages.map(createGalleryImageItem);
+				event.currentTarget.parentElement.replaceWith(...items);
+				items[0].querySelector('button, .image-unavailable').focus();
+			}
+		}, [ui().moreImages.replace('{n}', String(remainingImages.length))])
+	]) : null;
+	return el('div', {
+		class: 'detail-hero__media', tabindex: 0, role: 'region', 'aria-label': galleryTitle
+	}, [
+		posterFrame,
+		el('div', { class: 'image-gallery' }, [
+			el('h3', {}, [galleryTitle]),
+			el('div', { class: 'image-grid' }, [...galleryImages.slice(0, 6).map(createGalleryImageItem), more])
+		])
+	]);
 }
 
 export async function renderDetail(workId, rec) {
@@ -6038,7 +6377,7 @@ export async function renderDetail(workId, rec) {
 			? cachedImageFields
 			: extractImageFields(workTypeDef, globalTypeDef);
 
-		const { left, posterEl, galleryEl } = await buildDetailImageSection(workId, rec, dbName, imageFields, renderCtx);
+		const media = await buildDetailImageSection(workId, rec, dbName, imageFields, renderCtx);
 
 		// トップレベルの `$display` / `$alt` を map 化（work 優先）
 		const topLevelDisplayMap = buildTopLevelDisplayMap(workTypeDef, globalTypeDef);
@@ -6574,10 +6913,10 @@ export async function renderDetail(workId, rec) {
 		const quickStatItems = basicFields.filter((it) => quickStatKeySet.has(it.sourceKey));
 		const basicFieldsForTable = basicFields.filter((it) => !quickStatKeySet.has(it.sourceKey));
 
-		const basic = kvTable(rec, basicFieldsForTable.map((it) => [
+		const basicRows = basicFieldsForTable.map((it) => [
 			getFieldLabel(it.labelKey, fieldLabelMap, metaForLookup, globalDefType, it.labelKey),
 			it.value
-		]));
+		]);
 
 		const pickSchemaType = (...candidates) => {
 			for (const c of candidates) {
@@ -7550,6 +7889,15 @@ export async function renderDetail(workId, rec) {
 			return `/data/${wdir}/VRMs/${dbDir}/${hint}${rel}${ext}`;
 		};
 
+		// 3Dアバター（VRMs）の AI 生成物判定。vrmViewer.js はフィールド名と元の値だけを渡し、
+		// 宣言（`VRMs.<field>.isAIGeneration`）とレコードの `VRMs_AIGeneration` の照合はここで行う。
+		// work と global の宣言は合流させる。宣言の無いフィールドは、`VRMs_AIGeneration` に値があっても AI 生成物として扱わない
+		const isAIGeneratedVrmAsset = (fieldName, rawValue) =>
+			isAIGeneratedAssetWithTypeDefs(rec, 'VRMs', fieldName, rawValue, workTypeDef, globalTypeDef);
+		// 進捗（WIP）判定も同じ規則で、宣言の `isWIP` とレコードの `VRMs_WIP` を照合する
+		const isWIPVrmAsset = (fieldName, rawValue) =>
+			isWIPAssetWithTypeDefs(rec, 'VRMs', fieldName, rawValue, workTypeDef, globalTypeDef);
+
 		/**
 		 * AppearanceDetail.img_PNGName 専用のURL構築ヘルパー。
 		 * - `#Element_*` から `attr/<lowerCamel>` を自動導出する
@@ -7635,6 +7983,10 @@ export async function renderDetail(workId, rec) {
 					buildTailsUnitImageUrl,
 					buildAppearanceDetailImageUrl,
 					buildVrmAssetUrl,
+					isAIGeneratedVrmAsset,
+					isWIPVrmAsset,
+					createAIGenerationBadge,
+					createWIPBadge,
 					createGalleryImageItem
 				}
 			});
@@ -7733,11 +8085,11 @@ export async function renderDetail(workId, rec) {
 		}
 
 		// basic セクションは「基本情報テーブル + スキーマで basic 指定された追加項目」をまとめて表示
-		const basicSection = el('div', { class: 'section' }, [
+		const basicSection = basicRows.length || basicExtraRows.length ? el('div', { class: 'section' }, [
 			el('h3', {}, [getFieldLabel('BasicInfo', fieldLabelMap, workMeta, globalDefType, ui().basicInfo)]),
-			basic,
+			basicRows.length ? kvTable(rec, basicRows) : null,
 			basicExtraRows.length ? kvTable({}, basicExtraRows) : null,
-		].filter(Boolean));
+		]) : null;
 
 		// スペック/能力: $display.section:'spec' の top-level フィールドのみ（ability/specStats は専用レンダラーがサブフィールドで表示）
 		const specSection = specRows.length
@@ -7845,9 +8197,8 @@ export async function renderDetail(workId, rec) {
 		// ヒーロー帯の情報側（名前見出し＋クイックステータス）
 		const heroMain = el('div', { class: 'detail-hero__main' }, [titleRow, quickStats].filter(Boolean));
 
-		// 本文側（ギャラリー＋各セクション）を全幅で並べる
+		// 名前と資料を画像欄から分け、画像の多いレコードでも右欄から概要を読めるようにする。
 		const body = el('div', { class: 'detail-body' }, [
-			galleryEl,
 			basicSection,
 			secondaryInfoSection,
 			specSection,
@@ -7867,10 +8218,9 @@ export async function renderDetail(workId, rec) {
 				})
 		].filter(Boolean));
 
-		// ヒーローバナー（縦長ポートレート＋情報）を組み、その下に本文を全幅で配置
-		const heroPortrait = el('div', { class: 'detail-hero__portrait' }, [posterEl].filter(Boolean));
-		const hero = el('div', { class: 'detail-hero detail-hero__frame' }, [heroPortrait, heroMain]);
-		mount.appendChild(el('div', { class: 'detail' }, [hero, body]));
+		const content = el('div', { class: 'detail-hero__content', tabindex: 0, role: 'region', 'aria-label': ui().detail }, [heroMain, body]);
+		const hero = el('div', { class: 'detail-hero detail-hero__frame' }, [media, content]);
+		mount.appendChild(el('div', { class: 'detail' }, [hero]));
 
 		// デバッグ: 画面内に「生コード（例: FemaleNeutral）」が残っている箇所を自動検出
 		// - 辞書解決自体は成功しているのに表示が変わらない場合、どのDOMノードが raw を出しているかを特定する
@@ -8333,6 +8683,11 @@ function wireControls() {
 		setQS({ db, num: '', idx: '', idxKey: '' });
 		await renderSelectionMeta($('#select-work').value, db);
 		await reload();
+		const list = $('#list-view');
+		const tabs = $('#db-tabs');
+		if (tabs && list.getBoundingClientRect().top < tabs.offsetHeight) {
+			list.scrollIntoView({ block: 'start', behavior: 'instant' });
+		}
 	};
 
 	window.__eventHandlers.searchInput = async () => {
@@ -8360,6 +8715,7 @@ function wireControls() {
 		$('#detail-view').hidden = true;
 		$('#list-view').hidden = false;
 		setQS({ num: '', idx: '', idxKey: '' });
+		window.__CHAR_STATE__?.detailTrigger?.focus();
 	};
 
 	window.__eventHandlers.copyShortClick = async () => {
@@ -8387,9 +8743,15 @@ function wireControls() {
 	};
 
 	window.__eventHandlers.lightboxKeydown = (event) => {
-		if (event.key === 'Escape' && imageLightbox && !imageLightbox.hidden) {
+		if (!imageLightbox || imageLightbox.hidden) return;
+		if (event.key === 'Escape') {
 			event.preventDefault();
 			closeImageLightbox();
+		}
+		// 現在の画像ダイアログ内で操作できるのは閉じるボタンだけ。
+		if (event.key === 'Tab') {
+			event.preventDefault();
+			imageLightboxClose?.focus();
 		}
 	};
 
@@ -8506,18 +8868,40 @@ async function populateDBs(workKey, initialDB) {
 		sel.appendChild(opt);
 	}
 	if (!sel.value && dbs[0]) sel.value = dbs[0].key;
+	const tabs = $('#db-tabs');
+	if (tabs) {
+		// タブのラベルと選択値は既存セレクトと共有し、切り替えも既存の change 経路へ流す。
+		tabs.replaceChildren(...Array.from(sel.options, (option) => el('button', {
+			type: 'button',
+			'data-db': option.value,
+			onclick: () => {
+				if (sel.value === option.value) return;
+				sel.value = option.value;
+				sel.dispatchEvent(new Event('change'));
+			}
+		}, option.textContent)));
+		tabs.hidden = !sel.options.length;
+		$('#db-select-label').hidden = !tabs.hidden;
+	}
 	await renderSelectionMeta(workKey, sel.value);
 	return sel.value;
 }
 
-async function openDetail(rec) {
+async function openDetail(rec, event) {
 	const state = window.__CHAR_STATE__;
 	if (!isPublicCharacterRecord(rec)) return;
 	state.currentDetailRecord = rec;
+	state.detailTrigger = event?.currentTarget;
+	const animate = !event || event.detail > 0;
 	closeImageLightbox({ restoreFocus: false });
 	$('#list-view').hidden = true;
-	$('#detail-view').hidden = false;
+	const view = $('#detail-view');
+	view.classList.toggle('detail-motion', animate);
+	view.hidden = false;
+	if (event) $('#btn-back').focus({ preventScroll: true });
+	window.scrollTo({ top: 0, behavior: 'instant' });
 	renderDetail(state.workId, rec);
+	if (animate) scrambleText($('#detail-title'));
 
 	// 作品ごとのインデックス定義に従って、直リンク用パラメータを更新
 	// work / db を state から明示的に渡し、URL を常に完全な圧縮ロケータ（Work/Db/Index）へ癒やす。
@@ -8536,7 +8920,7 @@ async function openDetail(rec) {
 	} catch {
 		if (rec.Num != null) setQS({ ...locatorBase, idx: String(rec.Num), idxKey: 'Num' });
 	}
-	updateShortLinkButton(rec);
+	updateShortLinkButton(rec, animate);
 }
 
 /* ========================================================================
@@ -8628,30 +9012,39 @@ async function resolveShortLocator(raw) {
  * @param {string} workKey - 作品識別子
  * @param {string} dbName - DB 名
  * @param {Object} rec - レコード
- * @returns {Promise<string>} 組み立てられなければ空文字
+ * @returns {Promise<{href: string, badge: string}|null>} バッジと短縮URL
  */
 async function buildShortHref(workKey, dbName, rec) {
 	const badge = recordBadge(rec, await loadBadgeContext(workKey, dbName));
-	if (!badge) return '';
+	if (!badge) return null;
 	const firstDb = (await listWorkDBs(workKey))[0]?.key || '';
-	return `${location.origin}${location.pathname}${buildShortQueryString(badge, dbName === firstDb ? '' : dbName)}`;
+	const href = `${location.origin}${location.pathname}${buildShortQueryString(badge, dbName === firstDb ? '' : dbName)}`;
+	return { href, badge };
 }
 
 /**
  * 詳細ヘッダの「短縮リンクをコピー」ボタンを、表示中レコードの短縮リンクで更新する
  * @param {Object} rec - 表示中レコード
+ * @param {boolean} animate - ポインター操作または直リンク時にバッジを演出する
  */
-function updateShortLinkButton(rec) {
+function updateShortLinkButton(rec, animate) {
 	const btn = $('#btn-copy-short');
 	if (!btn) return;
 	btn.hidden = true;
+	const indexBadge = $('#detail-index-badge');
+	if (indexBadge) indexBadge.hidden = true;
 	const state = window.__CHAR_STATE__;
-	buildShortHref(state.workId, state.db, rec).then((href) => {
+	buildShortHref(state.workId, state.db, rec).then((short) => {
 		// 解決中に別レコードへ移っていたら捨てる
-		if (!href || state.currentDetailRecord !== rec) return;
-		btn.dataset.href = href;
-		btn.title = href;
+		if (!short || window.__CHAR_STATE__ !== state || state.currentDetailRecord !== rec || $('#detail-view').hidden) return;
+		btn.dataset.href = short.href;
+		btn.title = short.href;
 		btn.hidden = false;
+		if (indexBadge) {
+			indexBadge.textContent = short.badge;
+			indexBadge.hidden = false;
+			if (animate) scrambleText(indexBadge);
+		}
 	}).catch(() => {});
 }
 
@@ -8694,6 +9087,8 @@ async function main() {
 		if (!qsLang && normalizedLang !== 'mix') setQS({ lang: normalizedLang });
 		applyLanguageState(normalizedLang);
 		applyStaticTextLanguage();
+		const overview = $('#meta-overview');
+		if (overview && window.matchMedia?.('(max-width: 630px)').matches) overview.open = false;
 
 		// ローディングインジケーターを表示
 		showLoadingIndicator('アプリケーションを初期化しています...');
@@ -8772,6 +9167,7 @@ async function main() {
 
 		const totalTime = performance.now() - startTime;
 		console.log(`🎉 Application initialization complete in ${totalTime.toFixed(2)}ms`);
+		scrambleText($('#page-title'));
 
 	} catch (error) {
 		const totalTime = performance.now() - startTime;
@@ -8807,12 +9203,14 @@ function showLoadingIndicator(message = '読み込み中...') {
 		}, [
 			el('div', { class: 'loading-content' }, [
 				el('div', { class: 'loading-spinner' }),
-				el('div', { class: 'loading-message' }, [message])
+				el('div', { class: 'loading-message', role: 'status' }, [message]),
+				el('progress', { class: 'loading-progress', 'aria-label': '読み込み進捗 / Loading progress' })
 			])
 		]);
 		document.body.appendChild(indicator);
 	} else {
 		indicator.querySelector('.loading-message').textContent = message;
+		indicator.querySelector('progress')?.removeAttribute('value');
 	}
 
 	// Show the indicator using CSS class

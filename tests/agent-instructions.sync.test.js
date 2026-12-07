@@ -43,9 +43,11 @@ describe('エージェント指示書の SSOT 同期', () => {
 	});
 
 	it('正典が単一ファイルであることの明示（入口は正典を参照する）', () => {
-		// CLAUDE.md は @AGENTS.md で正典を取り込む薄い入口である
+		// CLAUDE.md は正典を @ で取り込まず、AGENTS.md を読むよう案内する薄い入口である
+		// （複数リポジトリをつなぐセッションで自動読み込みの量を抑えるため）
 		const claudeMd = fs.readFileSync(path.join(repoRoot, 'CLAUDE.md'), 'utf8');
-		expect(claudeMd).toContain('@AGENTS.md');
+		expect(claudeMd).toContain('](./AGENTS.md)');
+		expect(claudeMd).not.toMatch(/^@\S/m);
 
 		// Copilot 側は生成物である旨のバナーを必ず持つ
 		const copilotMd = fs.readFileSync(path.join(repoRoot, '.github/copilot-instructions.md'), 'utf8');
