@@ -71,6 +71,9 @@
     "pages/*.css.map",
     "pages/lab-theme.*",
     "pages/fonts/**",
+    "api/stylesheet.sass",
+    "api/stylesheet.css",
+    "api/stylesheet.css.map",
 
     "tools/sync-roleplay-consumers.mjs",
     "tools/roleplay-consumers.json",
