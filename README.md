@@ -27,6 +27,12 @@
 > 本リポジトリは [radiann-kswg/100BeautiesLab_CreationsDB](https://github.com/radiann-kswg/100BeautiesLab_CreationsDB)（`develop`）から
 > 創作データを除いた汎用部分を切り出したものです。派生実装の例に `radiann-kswg/RadianNs_SecondaryWorksDB`（二次創作作品DB / Private）があります。
 
+<p align="center">
+  <img src="./.github/assets/readme/lineage.svg" width="100%" alt="リポジトリの関係: 上流 100BeautiesLab_CreationsDB → 本リポジトリ → 派生 RadianNs_SecondaryWorksDB（同期は一方向）">
+</p>
+
+フレームワークの修正は上流で行い、マニフェストで絞り込んで一方向に同期します（[`docs/fork-sync.md`](./docs/fork-sync.md)）。
+
 ---
 
 ## 何ができるか
