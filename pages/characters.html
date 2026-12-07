@@ -8,20 +8,20 @@
 	<meta
 		name="description"
 		content="/data の創作データベースを クライアント内API (/pages/v1 ほか) 経由で取得し、キャラシートとして表示します。" />
-	<meta name="asset-version" content="2026.11.24.1" />
+	<meta name="asset-version" content="2026.12.05.2" />
 	<!-- メインスタイルシート（SASS から自動生成） -->
 	<script>
 		(() => {
 			const version = (
 				document.querySelector('meta[name="asset-version"]')?.content || ""
 			).trim();
-			const href = version
-				? `./characters.css?v=${encodeURIComponent(version)}`
-				: "./characters.css";
-			const stylesheet = document.createElement("link");
-			stylesheet.rel = "stylesheet";
-			stylesheet.href = href;
-			document.head.appendChild(stylesheet);
+			const suffix = version ? `?v=${encodeURIComponent(version)}` : "";
+			for (const name of ["characters"]) {
+				const stylesheet = document.createElement("link");
+				stylesheet.rel = "stylesheet";
+				stylesheet.href = `./${name}.css${suffix}`;
+				document.head.appendChild(stylesheet);
+			}
 			window.__CHARACTERS_ASSET_VERSION__ = version;
 		})();
 	</script>
@@ -62,7 +62,7 @@
 					<select id="select-work" aria-label="作品を選択"></select>
 				</label>
 				<!-- データベース選択ドロップダウン -->
-				<label>
+				<label id="db-select-label">
 					<span id="label-db">DB</span>
 					<select id="select-db" aria-label="DBを選択"></select>
 				</label>
@@ -112,7 +112,10 @@
 			</details>
 		</section>
 
-		<section id="meta-overview" class="card meta-overview" hidden>
+		<nav id="db-tabs" class="db-tabs" aria-label="DB" hidden></nav>
+
+		<details id="meta-overview" class="card meta-overview" open hidden>
+			<summary id="label-meta-overview">作品・DB情報</summary>
 			<div class="meta-overview__grid">
 				<article class="meta-overview__panel">
 					<p id="label-meta-work" class="meta-overview__eyebrow">作品情報</p>
@@ -129,7 +132,7 @@
 					<img id="meta-db-image" class="meta-overview__cover" alt="" hidden>
 				</article>
 			</div>
-		</section>
+		</details>
 
 		<!-- キャラクター一覧表示セクション -->
 		<section id="list-view" class="card">
@@ -143,12 +146,13 @@
 		</section>
 
 		<!-- キャラクター詳細表示セクション -->
-		<section id="detail-view" class="card" hidden>
+		<section id="detail-view" class="card" aria-labelledby="detail-title" hidden>
 			<div class="detail-header">
 				<!-- 一覧へ戻るボタン -->
 				<button id="btn-back" class="ghost">← 一覧へ戻る</button>
 				<!-- 詳細タイトル -->
 				<h2 id="detail-title">-</h2>
+				<span id="detail-index-badge" class="detail-index-badge" hidden></span>
 				<!-- 短縮リンク（インデックスバッジ直リンク ?b=NTS-57）をクリップボードへコピー -->
 				<button id="btn-copy-short" class="ghost" type="button" hidden>🔗 短縮リンクをコピー</button>
 				<!-- データ内容の誤り報告リンク（GitHub Issues 連携、表示中のキャラ情報を事前入力） -->

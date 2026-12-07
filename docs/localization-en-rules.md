@@ -81,6 +81,8 @@
 
 > **非標準複合形への注意**: `him/herself` や `his/herself` は英語の慣習で `himself/herself` の代わりに書かれることがある。これらも `zirself` に置換する。
 >
+> **性別が定まらない相手の続柄**（2026-12-03）: JP の `弟/妹`・`兄/姉` のように相手の性別が不定の箇所は、`brother [sister]` や `he/she` と併記せず、`sibling`（`younger sibling` / `older sibling`）と `ze/zir` で訳す。主人への呼びかけなど呼称そのもの（`Bro/Sis`）は対象外。
+>
 > **`ThirdPersonCalling_EN` は対象外**: `彼/彼女` → `he/she` のように「このキャラが他者を呼ぶスタイル」を示す呼称フィールドは、キャラクター自身の代名詞ではないため `ze` に変換しない。
 
 ### 1-2. 世界観的背景（なぜ `ze/zir` を採用したか）

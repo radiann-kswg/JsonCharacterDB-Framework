@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Synced (2026-12-07) — 上流 `100BeautiesLab_CreationsDB` `5f947a3` → `fccf0f5`
+
+- 上流 75 件のうち、DB 処理・UI の機能面を取り込み（コンフリクト 0）。**59 ファイル 854 件 green**。PR #31 の週次点検レポートに対応。
+- **スタイルシートは中流が持つ（User 判断）**: `pages/*.sass` / `*.css` / `*.css.map`・`api/stylesheet.*`・テーマ `pages/lab-theme.*`・同梱書体 `pages/fonts/**`（約 14.8MB）を `.sync/upstream.json` の `exclude` に追加。今回だけは上流 `fccf0f5` の `characters.sass` / `relations.sass`（DB タブ・詳細 2 欄・相関図の盤面など機能に伴う変更）を一度だけ写し、以後は中流で自由に変更する。テーマの代わりに DB タブ・作品/DB 情報の折りたたみ・インデックスバッジの最小スタイルを `characters.sass` 末尾に足した。
+- **上流ブランド表示は入れない**: `pages/characters.html` / `pages/relations.html` から `lab-theme.css`・`fonts.css` の読み込みと「100BeautiesLab. Creations DB」のリンクを外し、`api/index.html` は中流版のまま（上流の変更がテーマだけだったため）。`pages/lab-motion.js` は `characters.js` が import するので取り込む（CSS が無ければ見た目は変わらない）。`tests/pages.relations.syntax.test.js` の読み込み順の検査を中流用（`characters` → `relations`）に書き換えた。
+- **`@radiann-kswg/trit-logic` を devDependencies に追加**: DB の AI 学習除外ポリシー（`pkg/ai-image-policy.mjs`）の検査 `tests/ai-image-policy.test.js` が使うため。ライブラリ自体のテスト `tests/trit.test.js` は DB 処理と関係ないので取り込まない。
+- **`CLAUDE.md` を上流と同じ「@ で取り込まない薄い入口」に変更**（`tests/agent-instructions.sync.test.js` に合わせる）。
+- 取り込まない上流固有のもの: `tools/sync-roleplay-consumers.mjs` + `tools/roleplay-consumers.json` + 対のテスト、`tools/mirror/**`、実データ前提の `tests/cloudflare-composite-index.test.js`。
+
+### Docs (2026-12-07) — リポジトリトップ README を挿図入りに刷新
+
+- `README.md` に見出し画像（`hero.svg`）・構成図（`architecture.svg`）・リポジトリ関係図（`lineage.svg`、#32 から統合）・キャラシート / 相関図のスクリーンショットを追加し、ナビゲーション・バッジ・GitHub の注記ブロックで読みやすく整理した。既存の説明文と表はすべて残している。
+- 挿図は `.github/assets/readme/` に置く（`.github/**` は同期対象外なので、上流からの同期で上書きされず、下流へも波及しない）。SVG は手書きで、入場アニメーションは 1 回だけ・`prefers-reduced-motion` では動かない。スクリーンショットは同梱の `Works_Sample` を表示したもの。
+
 ### Changed (2026-11-28) — Claude Code Review の失敗で失敗通知を流さない
 
 - `.github/workflows/claude-code-review.yml` の `review` / `review-push` ジョブに `continue-on-error: true` を付け、レビューが API 障害・トークン切れ等で落ちても run は成功扱いにする（レビューは参考情報で、失敗しても取り込みを止める理由にならないため）。代わりに `::warning::` の注記を残す。

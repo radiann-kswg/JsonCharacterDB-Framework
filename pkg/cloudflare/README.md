@@ -103,6 +103,7 @@ npx wrangler dev
 | `GET`    | `/api/v1/:work/:db/records`               | D1           | レコード一覧（_Commons 補完・非公開除外）    |
 | `GET`    | `/api/v1/:work/:db/records/:idx`          | D1           | インデックス値でレコード 1 件取得            |
 | `GET`    | `/api/v1/:work/:db/records/:idx?idxKey=X` | D1           | インデックスキー指定（ドット記法可）         |
+| `GET`    | `/api/v1/:work/:db/records/Suit:Major,SuitNum:16` | D1   | 複合インデックス（ネスト型 `$IndexDef`）     |
 | `GET`    | `/api/v1/:work/:db/search?q=キーワード`   | D1 FTS5      | DB 内全文検索                                |
 | `GET`    | `/api/v1/:work/search?q=キーワード`       | D1 FTS5      | 作品横断検索                                 |
 
@@ -120,8 +121,11 @@ curl https://database.numbertales-radiann.net/api/v1/NumberTales/Primary/records
 # インデックス検索（Num = "1"）
 curl "https://database.numbertales-radiann.net/api/v1/NumberTales/Primary/records/1"
 
-# ドット記法インデックス（Card.Num = "0"）
+# ドット記法インデックス（Card.Num = "0"。子 1 つで一意に決まるときだけ返り、複数一致は 409）
 curl "https://database.numbertales-radiann.net/api/v1/FLInvestigator78/Primary/records/0?idxKey=Card.Num"
+
+# 複合インデックス（ネスト型 $IndexDef。指定した子がすべて一致する 1 件）
+curl "https://database.numbertales-radiann.net/api/v1/FLInvestigator78/Primary/records/Suit:Major,SuitNum:16"
 
 # DB 内全文検索
 curl "https://database.numbertales-radiann.net/api/v1/NumberTales/Primary/search?q=たぬき"

@@ -194,7 +194,7 @@ Node.js / Python / C# の 3 クライアントは同じ API サーフェスを�
 | 機構                | 備考                                                                     |
 | ------------------- | ------------------------------------------------------------------------ |
 | `_DBLink` / `_Jump` | 参照解決 enrich。Cloudflare Workers 版も同様に未対応（次フェーズ）        |
-| `_DBCrossLinkPath`  | 画像パスの DB/Work 横断参照。UI 層で解決するため FS クライアントでは不要 |
+| `_DBCrossLinkPath`  | 画像パスの DB/Work 横断参照。UI 層で解決するため FS クライアントでは不要（読み方だけが要るツールは `pkg/ai-image-policy.mjs` の `parseDbCrossLinkPath` を使う） |
 
 ### インデックスキーのスキーマ駆動解決
 

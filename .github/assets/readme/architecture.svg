@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560" viewBox="0 0 1280 560" role="img" aria-labelledby="t d">
+  <title id="t">アーキテクチャ概要</title>
+  <desc id="d">data 配下の JSON とスキーマを、ブラウザでは Service Worker の疑似 API がキャラシートと相関図へ、外部からは Cloudflare Workers の実 API と pkg のクライアントが読む構成図</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1226"/>
+      <stop offset="1" stop-color="#070b16"/>
+    </linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5fd6ff"/>
+    </marker>
+    <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#7b8fb5"/>
+    </marker>
+  </defs>
+  <style>
+    .sans { font-family: "Inter", "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif; }
+    .mono { font-family: "JetBrains Mono", "SFMono-Regular", Consolas, "Noto Sans Mono", monospace; }
+    .in { opacity: 0; animation: rise 600ms cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+    .c1 { animation-delay: 0ms; } .c2 { animation-delay: 140ms; } .c3 { animation-delay: 260ms; } .c4 { animation-delay: 360ms; }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .pulse { animation: dash 1.6s linear infinite; }
+    @keyframes dash { to { stroke-dashoffset: -20; } }
+    @media (prefers-reduced-motion: reduce) {
+      .in { animation: fade 300ms ease forwards; }
+      .pulse { animation: none; }
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    }
+  </style>
+
+  <rect width="1280" height="560" rx="20" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="1279" height="559" rx="20" fill="none" stroke="#1d2a4a"/>
+
+  <g class="sans">
+    <text x="48" y="58" font-size="14" letter-spacing="3" fill="#5fd6ff">ARCHITECTURE</text>
+    <text x="48" y="88" font-size="22" font-weight="700" fill="#e9f3ff">JSON を置くだけ。表示はスキーマが決める。</text>
+
+    <!-- 列見出し -->
+    <g font-size="12" fill="#5d7396" letter-spacing="2">
+      <text x="48" y="136">DATA</text>
+      <text x="440" y="136">API</text>
+      <text x="880" y="136">CLIENT</text>
+    </g>
+
+    <!-- data/ -->
+    <g class="in c1">
+      <rect x="48" y="150" width="320" height="356" rx="16" fill="#0f1830" stroke="#1d2a4a"/>
+      <text class="mono" x="72" y="186" font-size="16" fill="#e9f3ff">data/</text>
+      <g class="mono" font-size="13">
+        <rect x="72" y="206" width="272" height="56" rx="10" fill="#132447" stroke="#3a86e0" stroke-opacity="0.6"/>
+        <text x="88" y="230" fill="#9be9ff">db_type.json</text>
+        <text class="sans" x="88" y="250" font-size="12" fill="#9fb6d6">型・表示順・ラベル（$DefType）</text>
+        <rect x="72" y="272" width="272" height="56" rx="10" fill="#101c38" stroke="#1d2a4a"/>
+        <text x="88" y="296" fill="#e9f3ff">db_meta.json</text>
+        <text class="sans" x="88" y="316" font-size="12" fill="#9fb6d6">作品・DB カタログ / 辞書</text>
+        <rect x="72" y="338" width="272" height="148" rx="10" fill="#101c38" stroke="#1d2a4a"/>
+        <text x="88" y="362" fill="#e9f3ff">Works_&lt;作品&gt;/</text>
+        <text x="104" y="388" fill="#9fb6d6">DataBases/db_*.json</text>
+        <text x="104" y="410" fill="#9fb6d6">Dictionaries/dict_*.json</text>
+        <text x="104" y="432" fill="#9fb6d6">References/ref_*.json</text>
+        <text x="104" y="454" fill="#9fb6d6">Images/DB_*/</text>
+        <text class="sans" x="104" y="476" font-size="11" fill="#5d7396">Works_Sample を複製して始める</text>
+      </g>
+    </g>
+
+    <!-- 疑似 API -->
+    <g class="in c2">
+      <rect x="440" y="150" width="372" height="196" rx="16" fill="#101c38" stroke="#3a86e0" stroke-opacity="0.7"/>
+      <text x="464" y="184" font-size="16" font-weight="700" fill="#e9f3ff">Service Worker 疑似 API</text>
+      <text x="464" y="206" font-size="12" fill="#9fb6d6">ブラウザ内で動く。サーバ不要</text>
+      <g class="mono" font-size="13" fill="#9be9ff">
+        <rect x="464" y="222" width="100" height="26" rx="13" fill="#132447"/><text x="514" y="240" text-anchor="middle">/pages/v1</text>
+        <rect x="572" y="222" width="92" height="26" rx="13" fill="#132447"/><text x="618" y="240" text-anchor="middle">/svc/v1</text>
+        <rect x="672" y="222" width="92" height="26" rx="13" fill="#132447"/><text x="718" y="240" text-anchor="middle">/api/v1</text>
+      </g>
+      <g font-size="12" fill="#9fb6d6">
+        <text x="464" y="276">・_DBLink / _Jump の参照解決（enrich）</text>
+        <text x="464" y="298">・_Commons の穴埋め、isPrivate の除外</text>
+        <text x="464" y="320">・Cache API で 2 回目以降 1 秒未満</text>
+      </g>
+    </g>
+
+    <!-- 実 API -->
+    <g class="in c3">
+      <rect x="440" y="378" width="372" height="128" rx="16" fill="#0f1830" stroke="#1d2a4a" stroke-dasharray="6 5"/>
+      <text x="464" y="410" font-size="15" font-weight="700" fill="#e9f3ff">Cloudflare Workers 実 API</text>
+      <rect x="704" y="394" width="84" height="22" rx="11" fill="none" stroke="#5d7396"/>
+      <text x="746" y="409" font-size="11" fill="#9fb6d6" text-anchor="middle">任意</text>
+      <text x="464" y="436" font-size="12" fill="#9fb6d6">R2（JSON ミラー）＋ D1（FTS5 検索）</text>
+      <text class="mono" x="464" y="460" font-size="12" fill="#7b8fb5">pkg/cloudflare/</text>
+      <text x="464" y="484" font-size="11" fill="#5d7396">外部クライアントから直接呼べる軽量 API</text>
+    </g>
+
+    <!-- クライアント -->
+    <g class="in c4">
+      <rect x="880" y="150" width="352" height="92" rx="16" fill="#101c38" stroke="#2a4a7a"/>
+      <text x="904" y="184" font-size="16" font-weight="700" fill="#e9f3ff">キャラシート UI</text>
+      <text class="mono" x="904" y="206" font-size="12" fill="#9be9ff">pages/characters.html</text>
+      <text x="904" y="226" font-size="12" fill="#9fb6d6">検索・ファセット・直リンク ?c=作品/DB/ID</text>
+
+      <rect x="880" y="254" width="352" height="92" rx="16" fill="#101c38" stroke="#2a4a7a"/>
+      <text x="904" y="288" font-size="16" font-weight="700" fill="#e9f3ff">相関図 UI</text>
+      <text class="mono" x="904" y="310" font-size="12" fill="#9be9ff">pages/relations.html</text>
+      <text x="904" y="330" font-size="12" fill="#9fb6d6">Relation・_DBLink を三角格子のグラフに</text>
+
+      <rect x="880" y="378" width="352" height="128" rx="16" fill="#0f1830" stroke="#1d2a4a"/>
+      <text x="904" y="410" font-size="15" font-weight="700" fill="#e9f3ff">外部クライアント</text>
+      <g class="mono" font-size="12" fill="#9fb6d6">
+        <text x="904" y="436">pkg/nodejs · pkg/python</text>
+        <text x="904" y="458">pkg/csharp · pkg/mcp</text>
+      </g>
+      <text x="904" y="484" font-size="11" fill="#5d7396">ファイルを直接読む / 実 API を呼ぶ</text>
+    </g>
+
+    <!-- 矢印 -->
+    <g fill="none" stroke-width="2">
+      <path class="pulse" d="M368 248 H432" stroke="#5fd6ff" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+      <path d="M812 220 C846 220 846 196 872 196" stroke="#5fd6ff" marker-end="url(#arr)"/>
+      <path d="M812 276 C846 276 846 300 872 300" stroke="#5fd6ff" marker-end="url(#arr)"/>
+      <path d="M368 442 H432" stroke="#7b8fb5" stroke-dasharray="4 5" marker-end="url(#arr2)"/>
+      <path d="M812 442 H872" stroke="#7b8fb5" stroke-dasharray="4 5" marker-end="url(#arr2)"/>
+    </g>
+    <text x="400" y="236" font-size="11" fill="#9fb6d6" text-anchor="middle">fetch</text>
+    <text x="400" y="430" font-size="11" fill="#7b8fb5" text-anchor="middle">migrate</text>
+  </g>
+</svg>

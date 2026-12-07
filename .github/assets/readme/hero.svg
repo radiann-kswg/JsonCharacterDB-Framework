@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="t d">
+  <title id="t">JsonCharacterDB-Framework</title>
+  <desc id="d">JSON のキャラクター設定が、スキーマを通ってキャラシート UI になる流れを表した見出し画像</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1226"/>
+      <stop offset="1" stop-color="#05080f"/>
+    </linearGradient>
+    <radialGradient id="glowL" cx="0.22" cy="0.15" r="0.6">
+      <stop offset="0" stop-color="#3a86e0" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#3a86e0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowR" cx="0.85" cy="0.9" r="0.55">
+      <stop offset="0" stop-color="#5fd6ff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#5fd6ff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#1d2a4a" stroke-width="1" opacity="0.55"/>
+    </pattern>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5fd6ff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#9be9ff" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#5fd6ff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1280" height="400" rx="20"/></clipPath>
+  </defs>
+  <style>
+    /* README で 1 回だけ見る画像なので、入場は控えめに 1 度だけ動かす（ease-out の強いカーブ） */
+    .in { opacity: 0; animation: rise 700ms cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+    .d1 { animation-delay: 80ms; }  .d2 { animation-delay: 160ms; }
+    .d3 { animation-delay: 300ms; } .d4 { animation-delay: 380ms; }
+    .d5 { animation-delay: 520ms; }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    /* データが流れる様子だけはゆっくり繰り返す（transform と opacity のみ） */
+    .beam { animation: flow 3.2s cubic-bezier(0.77, 0, 0.175, 1) 900ms infinite; opacity: 0; }
+    @keyframes flow { 0% { transform: translateX(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(150px); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .in { animation: fade 300ms ease forwards; }
+      .beam { animation: none; opacity: 0.6; }
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    }
+    .sans { font-family: "Inter", "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif; }
+    .mono { font-family: "JetBrains Mono", "SFMono-Regular", Consolas, "Noto Sans Mono", monospace; }
+  </style>
+
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="400" fill="url(#bg)"/>
+    <rect width="1280" height="400" fill="url(#grid)"/>
+    <rect width="1280" height="400" fill="url(#glowL)"/>
+    <rect width="1280" height="400" fill="url(#glowR)"/>
+    <rect x="0" y="0" width="1280" height="2" fill="#3a86e0" opacity="0.7"/>
+
+    <!-- 見出し -->
+    <g class="sans">
+      <text class="in mono" x="64" y="92" font-size="15" letter-spacing="3" fill="#5fd6ff">STATIC · SCHEMA-DRIVEN · NO BUILD</text>
+      <text class="in d1" x="62" y="150" font-size="50" font-weight="700" fill="#e9f3ff">JsonCharacterDB</text>
+      <text class="in d1" x="62" y="204" font-size="50" font-weight="300" fill="#9be9ff">Framework</text>
+      <text class="in d2" x="64" y="254" font-size="19" fill="#9fb6d6">JSON で書いたキャラクター設定を、</text>
+      <text class="in d2" x="64" y="284" font-size="19" fill="#9fb6d6">キャラシート・相関図・疑似 API として公開する</text>
+      <g class="in d2" font-size="13" fill="#9fb6d6">
+        <rect x="64" y="318" width="118" height="30" rx="15" fill="none" stroke="#2a4a7a"/>
+        <text x="123" y="338" text-anchor="middle">GitHub Pages</text>
+        <rect x="192" y="318" width="128" height="30" rx="15" fill="none" stroke="#2a4a7a"/>
+        <text x="256" y="338" text-anchor="middle">Service Worker</text>
+        <rect x="330" y="318" width="116" height="30" rx="15" fill="none" stroke="#2a4a7a"/>
+        <text x="388" y="338" text-anchor="middle">CC BY-NC 4.0</text>
+      </g>
+    </g>
+
+    <!-- JSON カード -->
+    <g class="in d3">
+      <rect x="560" y="74" width="260" height="252" rx="14" fill="#0f1830" stroke="#1d2a4a"/>
+      <circle cx="582" cy="96" r="4" fill="#ff5d6c" opacity="0.8"/>
+      <circle cx="596" cy="96" r="4" fill="#f7b733" opacity="0.8"/>
+      <circle cx="610" cy="96" r="4" fill="#2bd4a0" opacity="0.8"/>
+      <text class="mono" x="800" y="100" font-size="11" fill="#5d7396" text-anchor="end">db_Primary.json</text>
+      <g class="mono" font-size="13">
+        <text x="580" y="134" fill="#9fb6d6">{</text>
+        <text x="596" y="158"><tspan fill="#5fd6ff">"CharaId"</tspan><tspan fill="#9fb6d6">: </tspan><tspan fill="#f7b733">"001"</tspan><tspan fill="#9fb6d6">,</tspan></text>
+        <text x="596" y="182"><tspan fill="#5fd6ff">"Name_JP"</tspan><tspan fill="#9fb6d6">: </tspan><tspan fill="#2bd4a0">"サンプル"</tspan><tspan fill="#9fb6d6">,</tspan></text>
+        <text x="596" y="206"><tspan fill="#5fd6ff">"Name_EN"</tspan><tspan fill="#9fb6d6">: </tspan><tspan fill="#2bd4a0">"Sample"</tspan><tspan fill="#9fb6d6">,</tspan></text>
+        <text x="596" y="230"><tspan fill="#5fd6ff">"Progress"</tspan><tspan fill="#9fb6d6">: </tspan><tspan fill="#f7b733">"released"</tspan><tspan fill="#9fb6d6">,</tspan></text>
+        <text x="596" y="254"><tspan fill="#5fd6ff">"Relation"</tspan><tspan fill="#9fb6d6">: [ … ]</tspan></text>
+        <text x="580" y="278" fill="#9fb6d6">}</text>
+      </g>
+      <rect x="580" y="294" width="118" height="20" rx="10" fill="#132447"/>
+      <text class="mono" x="639" y="308" font-size="10.5" fill="#9be9ff" text-anchor="middle">$DefType で型宣言</text>
+    </g>
+
+    <!-- 流れ -->
+    <g class="in d4">
+      <line x1="836" y1="200" x2="986" y2="200" stroke="#1d2a4a" stroke-width="2" stroke-dasharray="4 6"/>
+      <rect class="beam" x="836" y="198" width="40" height="4" rx="2" fill="url(#beam)"/>
+      <path d="M978 192 L990 200 L978 208" fill="none" stroke="#5fd6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text class="sans" x="911" y="184" font-size="12" fill="#9fb6d6" text-anchor="middle">/pages/v1/</text>
+      <text class="sans" x="911" y="226" font-size="11" fill="#5d7396" text-anchor="middle">enrich・参照解決</text>
+    </g>
+
+    <!-- キャラシートカード -->
+    <g class="in d5">
+      <rect x="1004" y="74" width="216" height="252" rx="14" fill="#101c38" stroke="#2a4a7a"/>
+      <path d="M1016 86h14M1016 86v14" stroke="#5fd6ff" stroke-width="2" fill="none"/>
+      <path d="M1208 314h-14M1208 314v-14" stroke="#5fd6ff" stroke-width="2" fill="none"/>
+      <rect x="1024" y="98" width="72" height="88" rx="8" fill="#3a86e0" opacity="0.85"/>
+      <rect x="1024" y="98" width="36" height="44" fill="#9be9ff" opacity="0.35"/>
+      <rect x="1060" y="142" width="36" height="44" fill="#9be9ff" opacity="0.35"/>
+      <text class="sans" x="1108" y="128" font-size="17" font-weight="700" fill="#e9f3ff">サンプル</text>
+      <text class="sans" x="1108" y="148" font-size="11" fill="#9fb6d6">Sample</text>
+      <rect x="1108" y="160" width="58" height="18" rx="9" fill="none" stroke="#5fd6ff" stroke-opacity="0.6"/>
+      <text class="sans" x="1137" y="173" font-size="9.5" fill="#9be9ff" text-anchor="middle">ID: 001</text>
+      <g class="sans" font-size="11">
+        <text x="1024" y="214" fill="#5fd6ff">01 基本情報</text>
+        <rect x="1024" y="222" width="176" height="1" fill="#1d2a4a"/>
+        <text x="1024" y="242" fill="#9fb6d6">性別</text><text x="1084" y="242" fill="#e9f3ff">中性</text>
+        <rect x="1024" y="250" width="176" height="1" fill="#1d2a4a"/>
+        <text x="1024" y="270" fill="#9fb6d6">一人称</text><text x="1084" y="270" fill="#e9f3ff">わたし</text>
+        <rect x="1024" y="278" width="176" height="1" fill="#1d2a4a"/>
+        <text x="1024" y="302" fill="#5fd6ff">02 プロフィール</text>
+      </g>
+    </g>
+  </g>
+  <rect x="0.5" y="0.5" width="1279" height="399" rx="20" fill="none" stroke="#1d2a4a"/>
+</svg>

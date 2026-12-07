@@ -59,7 +59,7 @@ import {
 import { buildBadge, createDictCellLookup, getWorksCode } from '../lib/graph/graph-badge.js';
 import {
 	snapToHexLattice, resolveSpacing, boundsOf, shouldFitToViewport,
-	nearestCell as nearestHexCell, hexNeighbors as hexNeighborsOf
+	nearestCell as nearestHexCell, hexNeighbors as hexNeighborsOf, hexPoint, spiralCells
 } from '../lib/graph/graph-layout.js';
 import { buildHexFill, logProportionalCellCount } from '../lib/graph/graph-hexfill.js';
 import { buildPalette, createTokenReader } from '../lib/graph/graph-palette.js';
@@ -127,6 +127,9 @@ const EDGE_STYLE = Object.freeze({
 
 /** ノードの基本サイズ（三角格子の間隔を決める基準） */
 const NODE_BASE_SIZE = 46;
+const COMPACT_LABEL_WIDTH = 512;
+const READABLE_NODE_ZOOM = 0.875;
+const ISOLATED_GRID_PADDING = 16;
 
 /**
  * 集約表示のマス 1 つの大きさ（px・世界座標）
@@ -356,7 +359,7 @@ function buildStateQuery() {
 	const levels = currentLevels();
 	const locator = buildRelationsLocator({
 		map: state.map,
-		segments: state.drill.map((value, depth) => (depth === 0 ? encodeWorkSegment(value) : encodeDrillValue(levels[depth], value)))
+		segments: state.drill.map((value, depth) => encodeDrillValue(levels[depth], value))
 	});
 	if (locator) qs.set(QS.LOCATOR, locator);
 	if (state.grouping) qs.set(QS.GROUPING, state.grouping);
@@ -383,11 +386,6 @@ function syncUrl(push = false) {
 /** ドリル段の「未設定」グループを表すセグメント（`UNSET_GROUP_KEY` は先頭に空白を持ち URL に向かない） */
 const UNSET_SEGMENT = '-';
 
-/** 作品段のセグメント（`Works_Code`。未宣言なら短縮ID） @param {string} workId @returns {string} */
-function encodeWorkSegment(workId) {
-	return getWorksCode(state.globalMeta, workId) || shortWork(workId);
-}
-
 /**
  * 作品段のセグメント（`NTS` / `NumberTales` / `#Works_NumberTales`）を作品IDへ
  * @param {string} seg @returns {string} 既知の作品に当たらなければ `normalizeWorkId()` の結果
@@ -398,22 +396,28 @@ function resolveWorkSegment(seg) {
 }
 
 /**
- * 軸段の値を URL 用セグメントへ
+ * URL とパンくずに共通して使う階層のバッジを解決する。
  *
- * @description 軸に `$display.facet.codeFrom`（辞書行の列名）が宣言されていれば辞書 code、無ければ生値。
- * 辞書行に列が無い値も生値へフォールバックするので、code を後から辞書へ足すだけで URL が短くなる。
+ * @description 作品は `Works_Code`、その他の軸は `$display.facet.codeFrom` が指す辞書列を使う。
  * @param {Object} level - `currentLevels()` の要素 @param {string} value @returns {string}
  */
-function encodeDrillValue(level, value) {
-	if (value === UNSET_GROUP_KEY) return UNSET_SEGMENT;
+function drillBadge(level, value) {
+	if (level?.kind === 'work') return getWorksCode(state.globalMeta, value);
+	if (value === UNSET_GROUP_KEY) return '';
 	const varsDef = state.varsDefByWork[scopeWorkId()] || {};
-	// `$alt` で借りた値は借り先の辞書・code 列で引く
-	for (const { key, dict, codeFrom } of [{ key: level?.key, dict: level?.dict, codeFrom: level?.codeFrom }, ...(level?.alts || []).map(a => ({ ...a, key: a.path }))]) {
-		if (!codeFrom || !dict) continue;
-		const code = createDictCellLookup(varsDef, { $type: [{ hashTag: key, $dict: dict }] })(key, value, codeFrom);
+	for (const facet of [level, ...(level?.alts || [])]) {
+		if (!facet?.codeFrom || !facet.dict) continue;
+		const key = facet.key || facet.path;
+		const code = createDictCellLookup(varsDef, { $type: [{ hashTag: key, $dict: facet.dict }] })(key, value, facet.codeFrom);
 		if (code) return code;
 	}
-	return value;
+	return '';
+}
+
+/** コードを持たない軸も、従来どおり名前で URL を組み立てる。 */
+function encodeDrillValue(level, value) {
+	if (value === UNSET_GROUP_KEY) return UNSET_SEGMENT;
+	return drillBadge(level, value) || (level?.kind === 'work' ? shortWork(value) : value);
 }
 
 /**
@@ -433,7 +437,7 @@ function encodeFocus(key) {
  *
  * @description
  * - 作品段: `Works_Code` / 短縮ID → 作品ID
- * - 軸段: 辞書 code → 軸の値。候補値を `encodeDrillValue()` で符号化して突き合わせる（逆引き表は持たない）
+ * - 軸段: 生値またはパンくずのバッジを候補と突き合わせる
  * - フォーカス: バッジ（`NTS-57[/Db]`）→ ノードキー。旧形式のノードキー（`|` を含む）はそのまま
  * 解決できない段はそのまま残し、`normalizeDrillPath()` の切り詰めに任せる。
  */
@@ -447,7 +451,7 @@ function resolveLocators() {
 		const values = [...new Set(list.flatMap(n => facetValuesOf(n, level)))];
 		const value = seg === UNSET_SEGMENT
 			? UNSET_GROUP_KEY
-			: (values.includes(seg) ? seg : values.find(v => encodeDrillValue(level, v) === seg));
+			: (values.includes(seg) ? seg : values.find(v => drillBadge(level, v) === seg));
 		if (value === undefined) break;
 		state.drill[depth] = value;
 		list = list.filter((n) => {
@@ -499,9 +503,10 @@ async function loadAll() {
 
 	const workTypeDefs = {};
 	const varsDefByWork = {};
-	await Promise.all(works.map(async (w) => {
-		const workId = normalizeWorkId(w?.work);
-		if (!workId) return;
+	const workIds = works.map(w => normalizeWorkId(w?.work)).filter(Boolean);
+	const progress = setOverlay('作品別のスキーマと辞書を読み込み中…', workIds.length);
+	let complete = 0;
+	await Promise.all(workIds.map(async (workId) => {
 		const slug = encodeURIComponent(workId.replace('#', ''));
 		const [typeRes, metaRes] = await Promise.all([
 			fetchJSON(api(`v1/works/${slug}/typedef`)).catch(() => ({})),
@@ -524,6 +529,7 @@ async function loadAll() {
 		const vars = {};
 		for (const [k, v] of Object.entries(merged)) if (Array.isArray(v)) vars[k] = v;
 		varsDefByWork[workId] = vars;
+		if (progress) progress.value = ++complete;
 	}));
 
 	return { works, globalTypeDef, globalMeta, workTypeDefs, varsDefByWork };
@@ -869,7 +875,7 @@ function buildAggregateElements(nodes, level, options = {}) {
 			const base = zonePosition(gids);
 			const primaryIndex = indexOfGroup.get(gids[0]);
 			const shade = shadeFor(Number.isInteger(primaryIndex) ? primaryIndex : 0);
-			const RING_STEP = 24;
+			const RING_STEP = 32;
 
 			for (let i = 0; i < members.length; i += 1) {
 				const member = members[i];
@@ -1246,6 +1252,7 @@ let paletteCache = null;
 
 /** 直近の交差削減の結果（統計行と診断パネルに出す） */
 let lastCrossingStats = null;
+let isolatedColumns = 0;
 
 /**
  * 相関図のパレットを取得する
@@ -1281,8 +1288,11 @@ function shadeFor(index) {
 function buildCyStyle() {
 	const p = palette();
 	const { fg, accent, card, border, muted, bgDeep } = p;
+	const fontFamily = getComputedStyle(document.body).fontFamily;
+	const compact = ($('canvas')?.clientWidth || 0) < COMPACT_LABEL_WIDTH;
 
 	const styles = [
+		{ selector: 'node', style: { 'font-family': fontFamily } },
 		{
 			// キャラクター: 角丸タイル。中にバッジ、下に名前
 			selector: 'node[kind = "node"]',
@@ -1293,17 +1303,22 @@ function buildCyStyle() {
 				// スタイルパーサが落ちるため、必ず空でない色文字列を data へ入れておく
 				'border-color': 'data(color)',
 				'border-width': 2,
-				'width': `mapData(degree, 0, 20, ${NODE_BASE_SIZE * 0.7}, ${NODE_BASE_SIZE * 1.6})`,
-				'height': `mapData(degree, 0, 20, ${NODE_BASE_SIZE * 0.55}, ${NODE_BASE_SIZE * 1.15})`,
+				'width': `mapData(degree, 0, 20, ${NODE_BASE_SIZE * 0.96}, ${NODE_BASE_SIZE * 1.6})`,
+				'height': `mapData(degree, 0, 20, ${NODE_BASE_SIZE * 0.72}, ${NODE_BASE_SIZE * 1.15})`,
 				'label': 'data(badge)',
 				'color': fg,
-				'font-size': 12,
+				'font-size': 16,
 				'font-weight': 'bold',
 				'text-valign': 'center',
 				'text-halign': 'center',
 				'text-wrap': 'ellipsis',
-				'text-max-width': 60
+				'text-max-width': 'mapData(degree, 0, 20, 36, 64)'
 			}
+		},
+		{
+			// 線のない段は均等なタイルを識別子で読む。再配置しても並びは変えない。
+			selector: 'node.isolated-grid',
+			style: { 'width': 70, 'height': 44, 'font-size': 18, 'text-max-width': 62 }
 		},
 		{
 			// サムネイルがあれば背景に敷く
@@ -1319,10 +1334,10 @@ function buildCyStyle() {
 			selector: 'node[kind = "node"][member = 1]',
 			style: {
 				'shape': 'round-rectangle',
-				'width': 24,
-				'height': 18,
-				'font-size': 10,
-				'text-max-width': 32,
+				'width': 30,
+				'height': 22,
+				'font-size': 13,
+				'text-max-width': 27,
 				'border-width': 1.8,
 				'background-opacity': 0.92
 			}
@@ -1345,17 +1360,17 @@ function buildCyStyle() {
 				'height': 10,
 				'label': 'data(label)',
 				'color': fg,
-				'font-size': 12,
+				'font-size': compact ? 20 : 14,
 				'font-weight': 'bold',
 				'text-valign': 'center',
 				'text-halign': 'center',
-				'text-wrap': 'ellipsis',
-				// 集約グループ名は長くなりがちなので、140 だと削られ過ぎて読めなくなるケースがあった
-				'text-max-width': 200,
-				// マス塗りの上に載るので、地色の縁取りで可読性を確保する
-				'text-outline-color': bgDeep,
-				'text-outline-width': 3,
-				'text-outline-opacity': 0.85
+				'text-wrap': 'wrap',
+				'text-overflow-wrap': 'anywhere',
+				'text-max-width': compact ? 122 : 160,
+				'text-background-color': bgDeep,
+				'text-background-shape': 'roundrectangle',
+				'text-background-opacity': 0.9,
+				'text-background-padding': 3
 			}
 		},
 		{
@@ -1456,7 +1471,7 @@ function buildCyStyle() {
 			selector: 'node, edge',
 			style: {
 				'transition-property': 'opacity, border-color, border-width, line-color',
-				'transition-duration': '160ms',
+				'transition-duration': prefersReducedMotion() ? '0ms' : '160ms',
 				'transition-timing-function': 'ease-out'
 			}
 		}
@@ -1621,7 +1636,7 @@ function drawBoard() {
 			ctx.lineWidth = 1.4;
 			ctx.stroke();
 
-			ctx.fillStyle = p.bgDeep;
+			ctx.fillStyle = p.fg;
 			ctx.font = `bold ${Math.max(10, Math.round(11 * Math.min(1.4, zoom)))}px ui-sans-serif, sans-serif`;
 			ctx.fillText(String(marker.count), x, y);
 		}
@@ -1820,6 +1835,62 @@ function fitViewportForBounds(bounds, viewport, padding = 24) {
 	};
 }
 
+/** 区画と長いグループ名の両方を囲い、画面の端で文字が切れないようにする。 */
+function boardBoundsWithLabels() {
+	const { minX, minY, maxX, maxY } = state.board.bounds;
+	const { x1, y1, x2, y2 } = cy.nodes().boundingBox({ includeLabels: true });
+	return boundsOf([
+		{ x: minX, y: minY }, { x: maxX, y: maxY },
+		{ x: x1, y: y1 }, { x: x2, y: y2 }
+	], 0);
+}
+
+/** 線のない段は、幅に合う列で識別子を整列する。 */
+function layoutIsolatedGrid(width, count) {
+	const cols = Math.min(6, count, Math.max(1, Math.round(width / 92)));
+	if (cols === isolatedColumns) return false;
+	const rows = Math.ceil(count / cols);
+	isolatedColumns = cols;
+	cy.layout({
+		name: 'grid', cols, rows, fit: false,
+		boundingBox: { x1: 0, y1: 0, w: cols * 84, h: rows * 62 }
+	}).run();
+	return true;
+}
+
+/** 少数の焦点ノードは、狭い方向が3列の六角格子にまとめる。 */
+function layoutCompactEgo(viewport) {
+	const nodes = cy.nodes();
+	const sideways = viewport.width > viewport.height;
+	const spacing = Math.max(...nodes.map(n => n.width())) + 6;
+	const slots = [...spiralCells(0, 0, 3)]
+		.filter(({ col, row }) => Math.abs(sideways ? row : col) <= 1)
+		.map(({ col, row }) => hexPoint(col, row, spacing));
+	const distance = ({ x, y }) => x * x + y * y;
+	slots.sort((a, b) => distance(a) - distance(b));
+	cy.batch(() => nodes.forEach((node, index) => node.position(slots[index])));
+}
+
+/** 外接矩形の中心を盤面中央へ置く。 */
+function centeredViewport(bounds, viewport, zoom) {
+	return {
+		zoom,
+		pan: {
+			x: viewport.width / 2 - ((bounds.minX + bounds.maxX) / 2) * zoom,
+			y: viewport.height / 2 - ((bounds.minY + bounds.maxY) / 2) * zoom
+		}
+	};
+}
+
+/** 密集時は、初期表示で識別子が読める倍率を確保する。 */
+function initialNodeViewport(padding) {
+	const target = cy.getFitViewport(cy.elements(), padding);
+	if (target?.zoom >= READABLE_NODE_ZOOM) return target;
+	const center = cy.nodes('[center = 1]');
+	const bounds = boundsOf((center.length ? center : cy.nodes()).map(n => n.position()), 0);
+	return centeredViewport(bounds, { width: cy.width(), height: cy.height() }, READABLE_NODE_ZOOM);
+}
+
 /** @returns {boolean} */
 function prefersReducedMotion() {
 	return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
@@ -1835,6 +1906,11 @@ async function renderGraph() {
 	const { elements, counts, mode } = buildElements();
 	const container = $('canvas');
 	if (!container) return;
+	const viewport = { width: container.clientWidth, height: container.clientHeight };
+	const isolatedGrid = mode === 'plain' && counts.nodes > 0 && counts.edges === 0;
+	const compactEgo = mode === 'ego' && counts.nodes > 0 && counts.nodes <= 16
+		&& (viewport.width < COMPACT_LABEL_WIDTH || viewport.height < 360);
+	isolatedColumns = 0;
 
 	// 段が変わるとグループ番号の意味も変わるので、ホバー状態は持ち越さない
 	state.hoverGroup = -1;
@@ -1866,7 +1942,12 @@ async function renderGraph() {
 		cy.autoungrabify(true);
 	}
 
-	if (mode === 'cells') {
+	if (isolatedGrid) {
+		cy.nodes().addClass('isolated-grid');
+		layoutIsolatedGrid(container.clientWidth, counts.nodes);
+	} else if (compactEgo) {
+		layoutCompactEgo(viewport);
+	} else if (mode === 'cells') {
 		// マス塗り: 位置はセル割当（`buildHexFill()`）が既に決めているので力学レイアウトは走らせない。
 		// アンカーの座標は element に載せてある。
 		//
@@ -1901,7 +1982,7 @@ async function renderGraph() {
 		}).run();
 	}
 
-	if (mode !== 'compound' && mode !== 'cells') {
+	if (mode !== 'compound' && mode !== 'cells' && !isolatedGrid && !compactEgo) {
 		// compound（囲い）は親子の入れ子を壊さないようスナップしない。
 		// ノード自体は六角格子へ乗せる（三角格子はエッジの向き制約だけに使う。詳細は `applyEdgeRouting()`）
 		const spacing = resolveSpacing({ nodeSize: NODE_BASE_SIZE, labelWidth: 96, gap: 26 });
@@ -1929,27 +2010,21 @@ async function renderGraph() {
 	// マス塗りでは Cytoscape のノード（アンカー）ではなく**セル全体**の外接を使う
 	// （アンカーは塊の重心付近にしか無いので、そのまま fit すると塗りが画面外へはみ出す）
 	const bounds = (mode === 'cells' && state.board)
-		? state.board.bounds
+		? boardBoundsWithLabels()
 		: boundsOf(cy.nodes().map(n => n.position()), 60);
-	const viewport = { width: container.clientWidth, height: container.clientHeight };
-	const { fits } = shouldFitToViewport(bounds, viewport, 0.45);
+	const { fits } = shouldFitToViewport(bounds, viewport, mode === 'cells' ? 0.3 : 0.45);
 	let targetViewport = null;
-	if (fits) {
+	if (fits || isolatedGrid || (mode === 'ego' && counts.nodes <= 16)) {
 		if (mode === 'cells') {
 			targetViewport = fitViewportForBounds(bounds, viewport, 24);
 			if (!targetViewport) fitToBounds(bounds, viewport, 24);
 		} else {
-			targetViewport = cy.getFitViewport(cy.elements(), 32);
-			if (!targetViewport) cy.fit(undefined, 32);
+			targetViewport = initialNodeViewport(isolatedGrid || compactEgo ? ISOLATED_GRID_PADDING : 32);
 		}
 	} else {
-		targetViewport = {
-			zoom: 0.75,
-			pan: {
-				x: viewport.width / 2 - ((bounds.minX + bounds.maxX) / 2) * 0.75,
-				y: viewport.height / 2 - ((bounds.minY + bounds.maxY) / 2) * 0.75
-			}
-		};
+		targetViewport = mode === 'ego'
+			? initialNodeViewport(32)
+			: centeredViewport(bounds, viewport, READABLE_NODE_ZOOM);
 	}
 
 	if (targetViewport) {
@@ -1999,7 +2074,27 @@ function wireGraphEvents() {
 	// pan / zoom / リサイズに追随して背景のマス塗りを描き直す。
 	// 実描画は rAF で 1 フレーム 1 回に間引く
 	cy.on('viewport resize', scheduleBoardDraw);
-	window.addEventListener('resize', scheduleBoardDraw);
+	const container = $('canvas');
+	let width = container.clientWidth;
+	let height = container.clientHeight;
+	window.addEventListener('resize', () => {
+		const nextWidth = container.clientWidth;
+		const nextHeight = container.clientHeight;
+		if (width === nextWidth && height === nextHeight) return;
+		if ((width < COMPACT_LABEL_WIDTH) !== (nextWidth < COMPACT_LABEL_WIDTH)) {
+			cy.style(buildCyStyle());
+		}
+		cy.resize();
+		if (isolatedColumns) {
+			layoutIsolatedGrid(nextWidth, cy.nodes().length);
+			commitFrame(cy, initialNodeViewport(ISOLATED_GRID_PADDING));
+		} else {
+			cy.panBy({ x: (nextWidth - width) / 2, y: (nextHeight - height) / 2 });
+		}
+		width = nextWidth;
+		height = nextHeight;
+		scheduleBoardDraw();
+	});
 
 	// ポインタが乗っている区画を明るくする。
 	// マス塗りは Cytoscape のノードではないので `:hover` が効かず、自前で追う必要がある。
@@ -2115,14 +2210,26 @@ function applyFocusAndQuery() {
    サイドパネル / テキスト版
    ======================================================================== */
 
-/** @param {string} message 空文字で非表示 */
-function setOverlay(message) {
+/**
+ * @param {string} message 空文字で非表示
+ * @param {number} [total] 進捗が数えられる処理の総件数
+ * @returns {HTMLProgressElement|undefined} 件数の更新先
+ */
+function setOverlay(message, total = 0) {
 	const overlay = $('overlay');
 	const text = $('overlay-text');
 	if (!overlay || !text) return;
-	if (!message) { overlay.hidden = true; return; }
+	$('canvas')?.setAttribute('aria-busy', String(Boolean(message)));
+	overlay.hidden = !message;
+	if (!message) return;
 	text.textContent = message;
-	overlay.hidden = false;
+	const progress = $('overlay-progress');
+	if (progress && total > 0) {
+		progress.max = total;
+		progress.value = 0;
+		return progress;
+	}
+	progress?.removeAttribute('value');
 }
 
 /** @param {Object} counts @param {string} mode */
@@ -2140,17 +2247,23 @@ function renderStats(counts, mode) {
 	let crossText = '';
 	if (cx && !cx.skipped && cx.before > 0) {
 		// マス塗りは配置の段階で交差を減らしているので「削減前 → 後」が無い。残った本数だけ出す
-		crossText = cx.placed ? ` ・ 線の交差 ${cx.after}` : ` ・ 線の交差 ${cx.before} → ${cx.after}`;
+		crossText = cx.placed ? `線の交差 ${cx.after}` : `線の交差 ${cx.before} → ${cx.after}`;
 	}
 
-	replaceChildren($('stats'), [
-		`表示: ${counts.nodes} ノード / ${counts.edges} 本（${modeLabel}）`,
-		` ・ 対象 ${counts.characters} キャラ`,
-		autoHidden ? ` ・ 密度により自動で非表示: ${autoHidden}` : '',
+	const notes = [
+		modeLabel,
+		autoHidden ? `密度により自動で非表示: ${autoHidden}` : '',
 		// 寄せ集めのグループ（(未設定)）の線は意図して引いていない。黙って消えたと見えないよう明示する
-		counts.bucketEdges ? ` ・ 「(未設定)」の線 ${counts.bucketEdges} 本は非表示（寄せ集めのため）` : '',
+		counts.bucketEdges ? `「(未設定)」の線 ${counts.bucketEdges} 本は非表示（寄せ集めのため）` : '',
 		crossText,
-		` ・ 全体 ${s.nodeCount} キャラ / ${s.edgeCount} 本`
+		`全体 ${s.nodeCount} キャラ / ${s.edgeCount} 本`
+	].filter(Boolean);
+	const metrics = [[counts.nodes, '表示ノード'], [counts.edges, '接続線'], [counts.characters, '対象キャラ']];
+	replaceChildren($('stats'), [
+		...metrics.map(([value, label]) => el('span', { class: 'relmap__metric' }, [
+			el('strong', { text: String(value) }), ` ${label} `
+		])),
+		el('p', { class: 'relmap__stats-note muted', text: notes.join(' ・ ') })
 	]);
 }
 
@@ -2158,6 +2271,11 @@ function renderStats(counts, mode) {
 function renderBreadcrumb() {
 	const levels = currentLevels();
 	const items = [];
+	// 狭い幅で折り返すとき、区切り記号を次の段と一緒に送る。
+	const appendStep = (crumb) => items.push(el('span', { class: 'relmap__crumb-step' }, [
+		el('span', { class: 'relmap__crumb-sep', text: '›', 'aria-hidden': 'true' }),
+		crumb
+	]));
 
 	items.push(el('button', {
 		class: 'relmap__crumb ghost', type: 'button', text: 'すべての作品',
@@ -2166,6 +2284,7 @@ function renderBreadcrumb() {
 
 	state.drill.forEach((value, i) => {
 		const level = levels[i];
+		const badge = drillBadge(level, value);
 		let label = value;
 		if (level?.kind === 'work') label = workTitle(value);
 		else if (value === UNSET_GROUP_KEY) label = '(未設定)';
@@ -2178,11 +2297,15 @@ function renderBreadcrumb() {
 				return pickLang(pack?.jp, pack?.en) || v;
 			}).join('×') || value;
 		}
-		items.push(el('span', { class: 'relmap__crumb-sep', text: '›' }));
-		items.push(el('button', {
-			class: 'relmap__crumb ghost', type: 'button', text: label,
+		const current = i === state.drill.length - 1 && !state.focusKey;
+		appendStep(el('button', {
+			class: 'relmap__crumb ghost', type: 'button', 'aria-current': current ? 'page' : null,
+			'aria-label': badge ? `${label} (${badge})` : label,
 			onclick: () => { state.drill = state.drill.slice(0, i + 1); state.focusKey = ''; onViewChanged(true); }
-		}));
+		}, [
+			el('span', { text: label }),
+			badge ? el('span', { class: 'relmap__badge', text: badge }) : null
+		]));
 	});
 
 	// 次に掘れる段の名前をヒントとして出す
@@ -2193,8 +2316,10 @@ function renderBreadcrumb() {
 
 	if (state.focusKey) {
 		const n = (state.graph?.nodes || []).find(x => x.key === state.focusKey);
-		items.push(el('span', { class: 'relmap__crumb-sep', text: '›' }));
-		items.push(el('span', { class: 'relmap__crumb relmap__crumb--current', text: `${nodeLabel(n)} の関係先` }));
+		appendStep(el('span', { class: 'relmap__crumb relmap__crumb--current', 'aria-current': 'page' }, [
+			el('span', { text: `${nodeLabel(n)} の関係先` }),
+			n?.badgeFull ? el('span', { class: 'relmap__badge', text: encodeFocus(n.key) }) : null
+		]));
 	}
 
 	replaceChildren($('breadcrumb'), items);
@@ -2496,6 +2621,21 @@ function onViewChanged(push) {
 	renderGraph();
 }
 
+/** 読み込み前からモバイルでは盤面を優先し、3 ペインに戻ったら設定欄を展開する。 */
+function wireRail() {
+	const railToggle = $('btn-rail-toggle');
+	const railBody = $('rail-body');
+	if (!railToggle || !railBody) return;
+	const wideScreen = window.matchMedia('(min-width: 1024px)');
+	const setRailOpen = (open) => {
+		railBody.hidden = !open;
+		railToggle.setAttribute('aria-expanded', String(open));
+	};
+	setRailOpen(wideScreen.matches);
+	wideScreen.addEventListener('change', (event) => setRailOpen(event.matches));
+	railToggle.addEventListener('click', () => setRailOpen(railBody.hidden));
+}
+
 /** コントロールのイベントを配線する */
 function wireControls() {
 	// グルーピング軸はチップ行なので、各ボタンの onclick を renderGroupingSelector() が配線する
@@ -2528,7 +2668,24 @@ function wireControls() {
 		}, 220);
 	});
 
-	$('btn-refit')?.addEventListener('click', () => cy?.fit(undefined, 32));
+	// キー操作やタッチでも見ている位置を保ったまま拡大・縮小する。
+	for (const [id, factor] of [['btn-zoom-in', 1.25], ['btn-zoom-out', 0.8]]) {
+		$(id)?.addEventListener('click', () => {
+			if (!cy) return;
+			cy.zoom({
+				level: Math.min(cy.maxZoom(), Math.max(cy.minZoom(), cy.zoom() * factor)),
+				renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 }
+			});
+		});
+	}
+	$('btn-refit')?.addEventListener('click', () => {
+		if (!cy) return;
+		if (!state.board) {
+			cy.fit(undefined, isolatedColumns ? ISOLATED_GRID_PADDING : 32);
+			return;
+		}
+		fitToBounds(boardBoundsWithLabels(), { width: cy.width(), height: cy.height() });
+	});
 	$('btn-relayout')?.addEventListener('click', () => renderGraph());
 	$('btn-back')?.addEventListener('click', () => {
 		if (state.focusKey) state.focusKey = '';
@@ -2542,15 +2699,6 @@ function wireControls() {
 		applyLangToUi();
 		syncUrl(false);
 		renderGraph();
-	});
-
-	$('btn-rail-toggle')?.addEventListener('click', (ev) => {
-		const railBody = $('rail-body');
-		if (!railBody) return;
-		const open = railBody.hasAttribute('hidden');
-		if (open) railBody.removeAttribute('hidden');
-		else railBody.setAttribute('hidden', '');
-		ev.currentTarget.setAttribute('aria-expanded', String(open));
 	});
 
 	window.addEventListener('popstate', () => {
@@ -2582,12 +2730,12 @@ function applyLangToUi() {
 async function main() {
 	replayRememberedSwInitError();
 	readStateFromUrl();
+	wireRail();
 
 	try {
 		setOverlay('Service Worker を準備中…');
 		await ensureApiSW();
 	} catch (err) {
-		setOverlay('');
 		showFatal('Service Worker を準備できませんでした', err);
 		return;
 	}
@@ -2596,7 +2744,6 @@ async function main() {
 	try {
 		payload = await loadAll();
 	} catch (err) {
-		setOverlay('');
 		showFatal('データの取得に失敗しました', err);
 		return;
 	}
@@ -2705,6 +2852,7 @@ function showFatal(title, err) {
 	// 画面へ出す前にスタックをコンソールへ残す。
 	// `main().catch()` で握ると pageerror が飛ばず、原因の追跡先が無くなるため
 	console.error('❌ 相関図の致命的エラー:', title, err);
+	setOverlay('');
 	const container = $('canvas');
 	if (!container) return;
 	replaceChildren(container, [

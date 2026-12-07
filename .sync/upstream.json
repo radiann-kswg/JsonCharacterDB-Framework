@@ -64,6 +64,22 @@
     "tests/appearance-detail-detachable.test.js",
 
     "tools/build-ai-content-policy.mjs",
-    "tests/ai-content-policy.sync.test.js"
+    "tests/ai-content-policy.sync.test.js",
+
+    "pages/*.sass",
+    "pages/*.css",
+    "pages/*.css.map",
+    "pages/lab-theme.*",
+    "pages/fonts/**",
+    "api/stylesheet.sass",
+    "api/stylesheet.css",
+    "api/stylesheet.css.map",
+
+    "tools/sync-roleplay-consumers.mjs",
+    "tools/roleplay-consumers.json",
+    "tests/sync-roleplay-consumers.test.js",
+    "tools/mirror/**",
+    "tests/cloudflare-composite-index.test.js",
+    "tests/trit.test.js"
   ]
 }
