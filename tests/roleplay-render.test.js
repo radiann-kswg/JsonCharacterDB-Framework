@@ -7,6 +7,8 @@
 import { describe, it, expect } from 'vitest';
 import {
 	isEmpty,
+	isBodylessDialogueItem,
+	isEmptyForBlock,
 	resolvePath,
 	applyFilter,
 	formatDialogueItem,
@@ -29,6 +31,42 @@ describe('isEmpty', () => {
 		expect(isEmpty('x')).toBe(false);
 		expect(isEmpty([1])).toBe(false);
 		expect(isEmpty(0)).toBe(false);
+	});
+});
+
+describe('isBodylessDialogueItem / isEmptyForBlock', () => {
+	const slot = { Topic: 'Angel', TopicValue: 57, value_JP: null, value_EN: null, about_JP: null, about_EN: null };
+	const keys = ['Topic', 'Action'];
+	it('キー項目だけで本文が空の要素は「枠」', () => {
+		expect(isBodylessDialogueItem(slot, keys)).toBe(true);
+		expect(isBodylessDialogueItem({ Action: 'Pat', value_JP: '  ' }, keys)).toBe(true);
+	});
+	it('本文が片方の言語にだけあっても枠ではない', () => {
+		expect(isBodylessDialogueItem({ ...slot, value_EN: 'Fifty-seven.' }, keys)).toBe(false);
+	});
+	it('hideText・本文キーを持たない object・文字列は対象外', () => {
+		expect(isBodylessDialogueItem({ ...slot, hideText: '非公開' }, keys)).toBe(false);
+		expect(isBodylessDialogueItem({ Topic: 'Angel', TopicValue: 57 }, keys)).toBe(false);
+		expect(isBodylessDialogueItem('またね', keys)).toBe(false);
+		expect(isBodylessDialogueItem(null, keys)).toBe(false);
+	});
+	it('キー項目を持たない {value, about} の要素は枠ではない（台詞リスト以外の配列を消さない）', () => {
+		const height = { value: null, about_JP: '不詳' };
+		expect(isBodylessDialogueItem(height, keys)).toBe(false);
+		expect(isBodylessDialogueItem({ value: '  ' }, keys)).toBe(false);
+		expect(isEmptyForBlock([height], keys)).toBe(false);
+	});
+	it('キー項目名が渡されないときは判定しない', () => {
+		expect(isBodylessDialogueItem(slot)).toBe(false);
+		expect(isBodylessDialogueItem(slot, [])).toBe(false);
+		expect(isEmptyForBlock([slot])).toBe(false);
+	});
+	it('配列は要素がすべて空か枠なら空とみなす', () => {
+		expect(isEmptyForBlock([slot, slot], keys)).toBe(true);
+		expect(isEmptyForBlock([], keys)).toBe(true);
+		expect(isEmptyForBlock([slot, { ...slot, value_JP: '57は…' }], keys)).toBe(false);
+		expect(isEmptyForBlock(['またね'], keys)).toBe(false);
+		expect(isEmptyForBlock('x', keys)).toBe(false);
 	});
 });
 
@@ -172,6 +210,21 @@ describe('renderTemplate', () => {
 		const out = renderTemplate('{{#each ConversationPattern.DialogueExamples}}- 「{{@dialogue}}」\n{{/each}}', ctx);
 		expect(out).toContain('- 「やあ（挨拶）」');
 		expect(out).toContain('- 「またね」');
+	});
+
+	it('本文の入っていない台詞の枠は反復せず、枠しか無いリストは条件ブロックごと除去', () => {
+		const slot = { Topic: 'Angel', TopicValue: 4, value_JP: null, value_EN: null, about_JP: null, about_EN: null };
+		const tpl = '{{#NumerospecStats.MotifCommentaries}}### 語り\n{{#each NumerospecStats.MotifCommentaries}}- {{@dialogue}}\n{{/each}}{{/NumerospecStats.MotifCommentaries}}';
+		const onlySlots = { record: { NumerospecStats: { MotifCommentaries: [slot, slot] } }, vars: { __lang: 'jp', __dialogueKeyNames: ['Topic'] } };
+		expect(renderTemplate(tpl, onlySlots).trim()).toBe('');
+		const mixed = { record: { NumerospecStats: { MotifCommentaries: [slot, { ...slot, value_JP: '4は土台の数。' }] } }, vars: { __lang: 'jp', __dialogueKeyNames: ['Topic'] } };
+		expect(renderTemplate(tpl, mixed).trim()).toBe('### 語り\n- 4は土台の数。');
+	});
+
+	it('台詞リスト以外の {value, about} 配列は条件ブロック・#each とも空扱いしない', () => {
+		const tpl = '{{#Height_cm}}身長:{{#each Height_cm}}{{about_JP}}{{/each}}{{/Height_cm}}';
+		const c = { record: { Height_cm: [{ value: null, about_JP: '不詳' }] }, vars: { __lang: 'jp', __dialogueKeyNames: ['Topic', 'Action'] } };
+		expect(renderTemplate(tpl, c).trim()).toBe('身長:不詳');
 	});
 
 	it('フィルタを適用する', () => {

@@ -222,8 +222,9 @@
 - 辞書ファイルの場所は `Dictionaries/db_meta.json` の `#Dict_*` エントリの `dictFile`（`Dictionaries/` からの相対パス）で宣言でき、未宣言なら `dict_<辞書名>.json` です。同じフィールド向けの辞書が複数ある場合はサブフォルダへまとめます（例: `Class` 用 12 本 → `data/Dictionaries/Class/dict_*.json` + `"dictFile": "Class/dict_Mikhail.json"`。2026-11-15）。SW（`readDictionaryBundle`）/ UI（`pages/characters.js`）/ `pkg/` の Node.js・Python・C# クライアントが同じ規則で読みます。
 - runtime 合流時には `#Dict_*` を正としつつ、既存実装の互換用に `#List_*` も同じ内容で補完します。
 - `#PNGFileName` / `#PNGFilePath` 系フィールドは `$subfolder`（2026-07-10 新設）で画像フォルダの相対パスを明示宣言できます（例: `"$subfolder": "attr/tailsUnit"` → `Images/DB_<DbName>/attr/tailsUnit/`）。未指定の場合は従来通り `TypeDefUtils.inferFolderHintFromKey()` がフィールド名の `_PNG` 接頭辞から推測しますが、`$subfolder` を宣言すればそちらが優先されます。同じ親フォルダ配下を参照フィールドごとにサブフォルダで分けたい場合（`attr/tailsUnit`, `attr/earShape` のように）に使います。
-- `#PNGFilePath` / `#PNGFileName` フィールドの値としてDB/Work横断で他の画像フォルダを参照したい場合は、`$Def_DBCrossLinkPath`（2026-07-11 新設、`data/db_type.json` グローバル宣言）を使います。従来の `../../DB_SemiPrimary/...` のような手書き相対パス（ブラウザのURL正規化に依存した非公式な回避策）を廃止し、`{ "_DBCrossLinkPath": { "_DB": "SemiPrimary", "_IsoPath": "..." } }` の形で宣言的に参照します。`_DBLink`（レコード参照機構）とは異なり対象レコードの検索を行わない、パス参照専用の軽量な機構です。詳細は `docs/api-sw-spec.md` §8.3 を参照してください。
-- `#VRMFilePath`（2026-07-12 新設、NumberTales `VRMs.corefolder_VRMPath` で使用）は画像ではなく VRM 3Dモデルを指す型です。値の規約は `#PNGFilePath`（フォルダ/拡張子なしファイル名、例: `"16/vrm_corefolder16"`）と同じですが、`Images/` ではなく `VRMs/DB_<DbName>/<category>/` 配下（例: `VRMs/DB_Primary/corefolder/16/vrm_corefolder16.vrm` + 同名 `.png` サムネイル）を指します。`ImageProcessor`/`TypeDefUtils.looksImageType()`/`_enrichment.images` には一切乗らず、`lib/section-renders/vrmViewer.js`（`$display.sectionWrapper: "vrmViewerSection"`）が `helpers.buildVrmAssetUrl`（`pages/characters.js`）経由で独立に解決・表示します。バイナリ資産の種別ごとに専用の型 + section-renderer + URLヘルパーを用意し、既存の画像パイプラインを流用・分岐で汚さない、という今回確立したパターンです。詳細は `docs/wrapper-summary-registry.md` の `vrmViewerSection` を参照してください。
+- `#PNGFilePath` / `#PNGFileName` フィールドの値としてDB/Work横断で他の画像フォルダを参照したい場合は、`$Def_DBCrossLinkPath`（2026-07-11 新設、`data/db_type.json` グローバル宣言）を使います。従来の `../../DB_SemiPrimary/...` のような手書き相対パス（ブラウザのURL正規化に依存した非公式な回避策）を廃止し、`{ "_DBCrossLinkPath": { "_DB": "SemiPrimary", "_IsoPath": "..." } }` の形で宣言的に参照します。`_DBLink`（レコード参照機構）とは異なり対象レコードの検索を行わない、パス参照専用の軽量な機構です。`_IsoPath` は配列でも書け（`#PNGFilePath|#PNGFilePath[]`）、`_DB` を省略して `_Work` だけを書くと現在作品の DB 名として読みます（`_DB` の `$fallbackFrom: "_Work"`。`Works_` 始まりの値は読み替えない）。この読み方は typedef の宣言を正とし、クライアント（`lib/section-renders/dbcrosslinkpath.js`）・SW（`lib/data-common.js`）・Node（`pkg/ai-image-policy.mjs` の `parseDbCrossLinkPath`）が同じ規則で実装しています（一致は `tests/enrich.dbcrosslinkpath.test.js` が守る）。詳細は `docs/api-sw-spec.md` §8.3 を参照してください。
+- `#VRMFilePath` は VRM 3D モデルを指す型です。値の形式は `#PNGFilePath` と同じで、`VRMs.<category>_VRMPath` には `VRMs/DB_<DbName>/<category>/` からの相対パスを拡張子なしで指定します。同じ場所に `.vrm` 本体と同名の `.png` サムネイルを置きます。`lib/section-renders/vrmViewer.js`（`$display.sectionWrapper: "vrmViewerSection"`）がフィールド名からカテゴリを取り出し、`helpers.buildVrmAssetUrl`（`pages/characters.js`）でパスを解決します。`ImageProcessor` / `TypeDefUtils.looksImageType()` / `_enrichment.images` を経由せず、専用型・セクションレンダラー・URL ヘルパーで表示します。詳細は `docs/wrapper-summary-registry.md` の `vrmViewerSection` を参照してください。
+  - NumberTales では `corefolder_VRMPath` が `corefolder/`、`corefolderWip_VRMPath` が `corefolderWip/` を参照します。たとえば Primary DB の `corefolderWip_VRMPath` に `"5/vrm_NTS-5-corefolder-wip"` を入れると、`VRMs/DB_Primary/corefolderWip/5/` の本体とサムネイルを参照します。制作途中のカテゴリには `isWIP: true`、`isAIGeneration: true`、`AI_Optout: null` を宣言しています。
 
 ### 3.3 `$display`
 
@@ -237,7 +238,7 @@
   - 単位表示
 - `role`
   - wrapper formatter が子要素を意味単位で読むための役割名
-  - 例: `factionCode`（辞書コードを持つ主要素）/ `dialogueKey`（台詞リストのキー項目。`$dict` で辞書名を宣言）/ `dialogueKeyValue`（キーへ連結する数値・識別子。`ライフパス` ＋ `3` → `ライフパス3`）
+  - 例: `factionCode`（辞書コードを持つ主要素）/ `dialogueKey`（台詞リストのキー項目。`$dict` で辞書名を宣言）/ `dialogueKeyValue`（キーへ連結する数値・識別子。`ライフパス` ＋ `3` → `ライフパス3`） / `dialogueRank`（キーの後ろへ付ける評価。`ライフパス3［S］`）
 - `auto:false`
   - 自動表示から除外
 - `aliasOf`
@@ -620,7 +621,9 @@ SAR の制服共通色は赤・黄・青・灰・黄土色・白・薄灰色の7
 
 #### 画像フィールド・ファイルの AI 除外（Issue #62）
 
-画像の文字列/配列形式は維持します。`Images` の子フィールド宣言へ `AI_Optout: true` を付けると全値を除外し、レコードの `Images_AIOptout`（`#Object|#Null`）ではフィールドごとに元の文字列と完全一致する値を列挙します。拡張子や大文字小文字を補正しません。
+`Images` と `VRMs` の子フィールドで `AI_Optout` に `true`（除外）、`null`（非推奨）、`false` または省略（通常）を指定できます。進捗か AI 生成の印がある素材の判定は `null` となり、除外の指定があれば `true` を優先します。許可済みの非推奨素材は AI 向け API で返し、公式デザイン参照の自動選定から外します。
+
+画像の文字列/配列形式は維持します。レコードの `Images_AIOptout`（`#Object|#Null`）では、除外する値をフィールドごとに元の文字列と完全一致する形で列挙します。拡張子や大文字小文字を補正しません。
 
 ```json
 "Images_AIOptout": {
@@ -629,13 +632,71 @@ SAR の制服共通色は赤・黄・青・灰・黄土色・白・薄灰色の7
 }
 ```
 
-`Images_AIOptout` は `$enrich: false` / `$display.auto: false` です。別レコードの画像指定と切り離して継承・表示しません。未宣言フィールド、元の Images にない値、文字列配列でない値、非 boolean の AI_Optout は `pkg/ai-image-policy.mjs` の検証で拒否します。
+`Images_AIOptout` は `$enrich: false` / `$display.auto: false` です。別レコードの画像指定と切り離して継承・表示しません。`pkg/ai-image-policy.mjs` は、未宣言フィールド、元の Images にない値、文字列配列でない値、不正な `AI_Optout` を拒否します。
+
+作品（`CreationWorks.#Works_*`）・DB（`Databases.#DB_*`）・カテゴリ（`_Secondaries[*]`）の `AI_Optout` も `true` / `null` / `false` を取ります。`null` は非推奨で、その層の配下を AI 利用可のまま公式デザイン参照の自動選定から外します。レコードの `AI_Optout` は boolean だけです。層の合成は Strong Kleene の or（`@radiann-kswg/trit-logic` の `or` と同じ真理値表）で、`true`（除外）＞ `null`（非推奨）＞ `false`（通常）の順に強い値が残ります。`Works_Hidden` / `DB_Hidden` / `isPrivate` の `true` は除外として合成します。
 
 上位（作品/DB/カテゴリ/レコード）の不許可・typedef・個別ファイルのどれかが拒否すれば除外します。false は上位の拒否を解除しません。実ファイルへ解決したあと、別レコード・別フィールド・`_DBCrossLinkPath` からの参照も同じ画像として合流し、一つでも拒否があれば全体で除外します。未解決の画像は AI 向け許可集合へ入れません。
 
 衣装辞書の行の `AI_Optout: true` は、その `Costume` を持つ AppearanceDetail と当該衣装を記述する AIHints を除外します。レコードの `AI_Optout: true`（`#Boolean`、任意）は公開を維持した AI 利用除外で、`$enrich: false` により他の人物へ持ち込みません。既存の DB/カテゴリ44指定は許否を変えず develop へ移管しました。これら権利 JSON と typedef は develop を正典とし、AIHints 本文・API・`AI_Unready`・`AI_TextRP_Allowed` は従来の addon 側の責務を維持します。
 
 サイトの表示と `$palette` による配色抽出は対象外です。CreationsAI は manifest の各画像参照・原データの Images・AIHints・image-index を同じ許可集合で絞り、通常衣装と確認できない designAlt を共通代表画像の fallback にしません。AI API の実装は `addon-ai-tag` で管理し、develop に AIHints のエンドポイントを追加しません。権利上の運用は [第三者運用方針](third-party-policy.md) §3.2 を参照してください。
+
+#### AI 生成物の表示（`isAIGeneration` / `*_AIGeneration`）
+
+生成 AI で作った 2D 画像・3D モデルは、フィールド単位またはファイル単位で宣言します。その素材は公式デザイン参照の自動選定で非推奨になります。
+
+- **フィールド単位**: `Images` / `VRMs` の子フィールド宣言へ `"isAIGeneration": true`（boolean）を付けると、そのフィールドの全ファイルが AI 生成物です。`_DBCrossLinkPath` で別 DB の画像を指す値も含みます。逆に、`_DBCrossLinkPath` の参照先フィールド（`_Field`、省略時は参照元と同名）が `isAIGeneration: true` なら、参照元フィールドに宣言が無くてもその画像は AI 生成物として表示します。
+- **ファイル単位**: レコードの `Images_AIGeneration` / `VRMs_AIGeneration`（`#Object|#Null`）に、フィールドごとに元の文字列と完全一致する値を列挙します。形は `Images_AIOptout` と同じで、拡張子や大文字小文字を補正しません。`_DBCrossLinkPath` の値はファイル単位では指定できないため、フィールド単位で宣言します。
+- **未指定**: 印の無いファイルは AI 生成物として扱いません。AI 除外と違い、不明な値を安全側（拒否）へ倒す必要が無いためです。既存の画像に印を付けるかどうかは作者が判断し、推測で付けません。
+- **未宣言のフィールド**: typedef に宣言の無いフィールド（ギャラリーが名前から画像とみなして並べるキーや、宣言の無い `VRMs` のキー）は、ファイル単位の印があっても AI 生成物として扱いません。`_DBCrossLinkPath` の値だけは、参照先フィールドの宣言を読みます。
+- **`_DBCrossLinkPath` の限界**: 参照先は DB だけを指してレコードを特定しないため、参照先レコードのファイル単位の印は辿れません。参照先の画像を AI 生成物として表示したいときは、参照先フィールドへ `isAIGeneration: true` を宣言します。
+
+```json
+"Images_AIGeneration": {
+  "conceptWip_PNGPath": ["wip/cnsp-wip_imgUAL-181-gpt"]
+}
+```
+
+`Images_AIGeneration` はグローバル `data/db_type.json`、`VRMs_AIGeneration` は `VRMs` を持つ作品の typedef（現状 `Works_NumberTales`）で宣言し、どちらも `$enrich: false` / `$display.auto: false` で、詳細表の項目としても出しません。印だけを別レコードから継承することはありませんが、同じ DB のルート `_DBLink` で `Images` / `VRMs` を参照先から穴埋めしたときは、参照先の `Images_AIGeneration` / `VRMs_AIGeneration` も一緒に引き継ぎます（`EnrichmentProcessor.mergeFromLinkedRecord()`。継承した画像の値と印が同じレコードのものなので照合が崩れません）。参照元の印が中身の無いオブジェクト（`{}`）でも「印なし」とみなして引き継ぎます。参照元が自分の `Images` を持つときは、参照先の印を持ち込みません。未宣言フィールド、元の値にない値、文字列配列でない値、非 boolean の `isAIGeneration` は `pkg/ai-image-policy.mjs` の `validateAIGenerationMarks()` で拒否し、判定は `isAIGeneratedAsset()` が返します（`tests/ai-image-policy.test.js` が実データを検証）。`isAIGeneratedAsset()` に `resolveTargetFields`（参照先 DB の合流済み `<container>.$type` を返す関数）を渡すと、`_DBCrossLinkPath` の参照先フィールドの宣言も見ます。
+
+サイト（`pages/characters.js`）は同じ規則を `isAIGeneratedAssetValue()` で持ち（ページは `pkg/` を読み込まないため）、ギャラリーの画像・詳細ヒーローのポスター・3D アバター（`vrmViewerSection`）に「AI生成」/「AI-generated」バッジを付けます。拡大表示の説明文と読み上げ名にも「（AI生成）」を添えます。一覧のサムネイルと、AppearanceDetail・TailsUnit の部位図は対象外です。CreationsAI と GeneratorsAI は、AI 生成物を公式の設定画として参照画像に使いません（[第三者運用方針](third-party-policy.md) §3.2）。
+
+#### 進捗画像の表示（`isWIP` / `*_WIP`）
+
+制作途中の画像・3D モデル（進捗絵）は、AI 生成物と同じ形で宣言します。進捗の印だけでも、公式デザイン参照の自動選定で非推奨になります。
+
+- **フィールド単位**: `Images` / `VRMs` の子フィールド宣言へ `"isWIP": true`（boolean）を付けると、そのフィールドの全ファイルが進捗画像です。`_DBCrossLinkPath` の参照先フィールドの宣言も読みます。
+- **ファイル単位**: レコードの `Images_WIP` / `VRMs_WIP`（`#Object|#Null`）に、フィールドごとに元の文字列と完全一致する値を列挙します。
+- 未指定・未宣言のフィールド・`_DBCrossLinkPath` の限界・同じ DB のルート `_DBLink` での印の継承は、上の `isAIGeneration` / `*_AIGeneration` と同じです。検証は `pkg/ai-image-policy.mjs` の `validateWIPMarks()`、判定は `isWIPAsset()` です（`isAIGeneration` と共通の `validateFlagMarks()` / `isFlaggedAsset()` を使う）。
+
+```json
+"Images_WIP": {
+  "concept_PNGPath": ["wip/cnsp_imgNTS-57-draft"]
+}
+```
+
+`Images_WIP` はグローバル `data/db_type.json`、`VRMs_WIP` は `Works_NumberTales` の typedef で宣言し、どちらも `$enrich: false` / `$display.auto: false` です。サイトは `isWIPAssetValue()` で判定し、ギャラリー・詳細ヒーローのポスター・3D アバターに「進捗」/「WIP」バッジ（`.wip-badge`）を付けます。AI 生成物でもあるときは「AI生成」バッジの後ろに並べ、説明文の注記は「（AI生成・進捗）」/「(AI-generated, WIP)」とまとめます。既存の画像に推測で印を付けません。
+
+#### 依頼イラスト欄と画像別クレジット（`commissioned_PNGPath` / `Images_Credits`）
+
+`Works_NumberTales` の `Images` に `commissioned_PNGPath`（`#PNGFilePath[]`、`AI_Optout: true`）を置きます。画像は `Images/DB_<DbName>/commissioned/<値>.png` に置き、値は拡張子なしで書きます。他作家の作品なので CC BY-NC の対象外です（[第三者運用方針](third-party-policy.md) §3.2）。
+
+レコードの `Images_Credits`（`#Object|#Null`、`$enrich: false` / `$display.auto: false`）は、画像フィールド名 → 元の値 → クレジットの形で書きます。
+
+```json
+"Images_Credits": {
+  "commissioned_PNGPath": {
+    "NTS-57_skeb-surume_aburi-12": {
+      "Artist_JP": "するめツナ",
+      "Artist_EN": "@surume_aburi",
+      "URL": "https://skeb.jp/@surume_aburi/works/12"
+    }
+  }
+}
+```
+
+キャラシートのギャラリーは `formatImageCredit()`（`pages/characters.js`）で、値に対応するクレジットと「CC BY-NC 対象外」をキャプションに添えます。値は `Images.<field>` の要素と完全一致で引きます（`Images_AIOptout` と同じ照合規則）。`tests/data.commissioned-credits.test.js` が、`commissioned_PNGPath` の全値にクレジットがあることを確かめます。
 
 `$Def_Faction` で導入した宣言（他の `$Def_*` でも同じ意味で使えます）:
 
@@ -647,6 +708,9 @@ SAR の制服共通色は赤・黄・青・灰・黄土色・白・薄灰色の7
   - 「生のスカラー値はこの子要素とみなす」後方互換宣言。旧形式 `"Belonging": ["百花繚乱研究所"]` を `{ Faction: "百花繚乱研究所" }` と同じ経路で解釈できる
 - `$display.arrayLayout: "multiline" | "inline"`
   - 配列値を UI でどう連結するか（既定は宣言どおり、`multiline` なら 1 要素 1 行）
+- `$fallbackFrom: "<兄弟の子要素名>"`（`$Def_DBCrossLinkPath._DB` で導入。2026-12-03）
+  - 「この子要素が省略されていたら、兄弟の子要素の値をこの子要素の値として読む」宣言。`$Def_DBCrossLinkPath` では `_DB` を省略した `{ "_Work": "PrimaryMobs" }` を現在作品の DB 名として読む
+  - 読み替えの可否（作品名の書式を除く・カタログにある DB に限る等）は機構側で決め、宣言はどの子要素から読むかだけを示す（`docs/api-sw-spec.md` §8.3）
 
 例（`data/db_meta.json`）:
 

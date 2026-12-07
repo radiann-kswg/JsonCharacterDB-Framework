@@ -52,8 +52,8 @@ describe('相関図ページの構成', () => {
 		expect(js).not.toMatch(/https?:\/\/(cdn|unpkg|jsdelivr)/i);
 	});
 
-	it('characters.css を先に、relations.css を後に読む（変数定義が先に来る必要がある）', () => {
-		expect(html).toContain('for (const name of ["characters", "relations"])');
+	it('共通スタイル、テーマ、相関図レイアウトの順にスタイルを読む', () => {
+		expect(html).toContain('for (const name of ["characters", "lab-theme", "relations"])');
 	});
 
 	it('asset-version を持つ（キャッシュバスティング）', () => {
@@ -240,11 +240,11 @@ describe('SASS と CSS の対応', () => {
 		expect(block.slice(0, 400)).toMatch(/::before\s*\{[^}]*display:\s*none/);
 	});
 
-	it('prefers-reduced-motion が走査線（擬似要素の animation）も止める', () => {
+	it('盤面に常時アニメーションをかけず、動きを減らす設定では開閉記号をすぐ切り替える', () => {
 		const css = read('pages/relations.css');
+		expect(css).not.toMatch(/animation:[^;]+\binfinite\b/);
 		const block = css.slice(css.indexOf('prefers-reduced-motion'));
-		// 子孫セレクタだけだと ::after の animation が止まらない
-		expect(block).toContain('.relmap__canvas::after');
+		expect(block).toMatch(/\.relmap__aux summary::after\s*\{\s*transition:\s*none/);
 	});
 });
 

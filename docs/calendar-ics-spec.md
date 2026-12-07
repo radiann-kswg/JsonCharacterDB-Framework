@@ -101,6 +101,7 @@ Google カレンダーが購読 URL を定期ポーリングして反映
 | CI 生成・配信 | `.github/workflows/jekyll-gh-pages.yml` |
 | CI push 同期 | `.github/workflows/gcal-sync.yml` |
 | テスト | `tests/calendar.ics.test.js` / `tests/calendar.gcal-sync.test.js` |
+| Drive ミラー（スマホ版アーティファクト用） | `tools/mirror/`（`convert-ics-to-events.mjs` / `drive-mirror-upload.mjs`。手順は `tools/mirror/README.md`） |
 
 ---
 

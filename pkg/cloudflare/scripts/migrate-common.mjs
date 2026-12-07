@@ -36,6 +36,18 @@ export const WRANGLER_BASE_ARGS = ["wrangler"];
 /** Windows では shell: true が必要（.cmd 解決 + パスのスペース対応） */
 export const SPAWN_OPTS_BASE = process.platform === "win32" ? { shell: true } : {};
 
+/**
+ * 同期的に指定ミリ秒だけ待つ（リトライのバックオフ用）。
+ * migrate は逐次処理のスクリプトであり、await へ書き換えずに済ませるため Atomics.wait を使う。
+ * @param {number} ms
+ */
+export function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** wrangler d1 execute の一時エラー（fetch failed 等）に備えた試行回数 */
+const D1_MAX_ATTEMPTS = 3;
+
 /** AI 向け許可表を先に無効化し、同期途中・失敗時に古い許可を使わせない。 */
 export function invalidateAIImagePolicy({ repoRoot, bucket, dryRun }) {
   if (!/^[a-z0-9-]+$/.test(bucket)) throw new Error("Invalid R2 bucket name");
@@ -183,6 +195,86 @@ export function resolveIdxKey(indexDef) {
 }
 
 /**
+ * $IndexDef から D1 の `idx_key` と、複合インデックスの子キー一覧を解決する。
+ *
+ * @description
+ *   ネスト型（`$type` が配列）の `$IndexDef` は、子 1 つ（`resolveIdxKey()` が選ぶ `#IndexListKey`）だけでは
+ *   レコードを区別できない（例: UnauthedLogica `#DB_PrimaryMobs` は 13 件が `LogicSeries: "74x"`、
+ *   FLInvestigator78 は 12 件が `Suit: "Major"`）。そこで `idx_key` をルート名（`Logic` / `Card`）にし、
+ *   `idx_value` を子の値を並べた複合トークン（`buildIdxValue()`）にする。
+ *   `$slot` を宣言した子（`Num_Badge` のような派生表示用の値）は他の子から決まるため含めない。
+ *   フラット型は従来どおり `resolveIdxKey()` の値と `subKeys: null` を返す。
+ *
+ * @param {object|undefined} indexDef
+ * @returns {{ idxKey: string, subKeys: string[]|null }}
+ * @example
+ * resolveIdxSpec({ hashTag: 'Logic', $type: [{ hashTag: 'LogicSeries' }, { hashTag: 'Num' }] })
+ * // => { idxKey: 'Logic', subKeys: ['LogicSeries', 'Num'] }
+ */
+export function resolveIdxSpec(indexDef) {
+  const types = indexDef?.$type;
+  if (!Array.isArray(types)) return { idxKey: resolveIdxKey(indexDef), subKeys: null };
+  const subKeys = types
+    .filter((t) => t && typeof t.hashTag === "string" && !t.$slot)
+    .map((t) => t.hashTag);
+  return { idxKey: indexDef.hashTag ?? "Num", subKeys };
+}
+
+/**
+ * 複合トークンの値に含まれる区切り文字（`,` / `:`）と `%` をパーセント表記にする。
+ * Worker の `parseCompositeIdxToken()` が `decodeIdxTokenPart()` で戻すので往復できる。
+ * 区切り文字を含む値でも migrate を止めない（`--clean` 後に途中で止まると D1 が部分的に空になるため）。
+ * @param {string} str
+ * @returns {string}
+ */
+export function encodeIdxTokenPart(str) {
+  return String(str).replace(/[%,:]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/**
+ * 複合インデックスの子の値をトークンに入れる文字列にする。
+ *
+ * @description
+ *   子の型は `#Number_withAbout[]` のように配列や `{ value, about }` を許すことがある。
+ *   スカラーはそのまま、要素 1 つの配列はその要素、`{ value }` は `value` を使い、
+ *   それ以外（複数要素の配列・`value` の無いオブジェクト）は識別に使えないので null を返す（その子を省く）。
+ * @param {unknown} v
+ * @returns {string|null}
+ */
+function idxScalar(v) {
+  if (v == null || v === "") return null;
+  if (Array.isArray(v)) return v.length === 1 ? idxScalar(v[0]) : null;
+  if (typeof v === "object") return "value" in v ? idxScalar(v.value) : null;
+  return String(v);
+}
+
+/**
+ * レコードから D1 の `idx_value` を組み立てる。
+ *
+ * @description
+ *   フラット型は主インデックスの値をそのまま文字列にする（従来どおり）。
+ *   ネスト型は `子キー:値` を `$IndexDef` の宣言順に `,` で連結する（値が空・スカラーにできない子は省く）。
+ *   値の区切り文字は `encodeIdxTokenPart()` でパーセント表記にする。
+ *   形式はキャラシート直リンクの複合インデックス（`lib/viewer-locator.js` の `Suit:Major,SuitNum:16`）と同じ。
+ *   Worker の単件取得はこのトークンに対して部分一致（指定した子がすべて一致する 1 件）で引く。
+ *
+ * @param {object} rec
+ * @param {{ idxKey: string, subKeys: string[]|null }} spec - `resolveIdxSpec()` の戻り値
+ * @returns {string}
+ */
+export function buildIdxValue(rec, spec) {
+  if (!spec.subKeys) return String(getByPath(rec, spec.idxKey) ?? "");
+  const obj = rec?.[spec.idxKey];
+  const parts = [];
+  for (const key of spec.subKeys) {
+    const str = idxScalar(obj?.[key]);
+    if (str == null) continue;
+    parts.push(`${key}:${encodeIdxTokenPart(str)}`);
+  }
+  return parts.join(",");
+}
+
+/**
  * ドット記法でオブジェクトから値を取得する。
  *
  * @param {object} obj
@@ -321,16 +413,26 @@ export function createD1Runner({
     mkdirSync(tmpSqlDir, { recursive: true });
     const tmpFile = join(tmpSqlDir, `${label.replace(/\W+/g, "_")}.sql`);
     writeFileSync(tmpFile, sql, "utf8");
-    try {
-      execFileSync(
-        WRANGLER_CMD,
-        [...WRANGLER_BASE_ARGS, "--config", WRANGLER_CONFIG_REL, "d1", "execute", dbId, "--file", relative(repoRoot, tmpFile).replace(/\\/g, "/"), "--remote", "--yes"],
-        { stdio: "inherit", cwd: repoRoot, ...SPAWN_OPTS_BASE }
-      );
-      console.log(`[D1] ✓ ${label}`);
-    } catch (err) {
-      console.error(`[D1] ✗ ${label}: ${err.message}`);
-      throw err;
+    // --clean で全削除した後の投入途中に 1 回の瞬断（wrangler の "fetch failed"）で落ちると、
+    // D1 が欠けたまま残る（2026-12-02 に実際に発生）。投入 SQL は DELETE / INSERT OR REPLACE だけで
+    // 再実行しても結果が変わらないため、同じバッチをリトライする。
+    for (let attempt = 1; ; attempt++) {
+      try {
+        execFileSync(
+          WRANGLER_CMD,
+          [...WRANGLER_BASE_ARGS, "--config", WRANGLER_CONFIG_REL, "d1", "execute", dbId, "--file", relative(repoRoot, tmpFile).replace(/\\/g, "/"), "--remote", "--yes"],
+          { stdio: "inherit", cwd: repoRoot, ...SPAWN_OPTS_BASE }
+        );
+        console.log(`[D1] ✓ ${label}`);
+        return;
+      } catch (err) {
+        if (attempt >= D1_MAX_ATTEMPTS) {
+          console.error(`[D1] ✗ ${label}: ${err.message}`);
+          throw err;
+        }
+        console.warn(`[D1] ⟳ retry ${attempt}/${D1_MAX_ATTEMPTS - 1}: ${label}`);
+        sleepSync(5000 * attempt); // 5s, 10s の線形バックオフ
+      }
     }
   }
 

@@ -1,20 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="lab-theme">
 
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<!-- APIテスト用スタイルシート（SASS から自動生成） -->
 	<link rel="stylesheet" href="stylesheet.css">
+	<link rel="stylesheet" href="../pages/fonts/fonts.css">
+	<link rel="stylesheet" href="../pages/lab-theme.css?v=2026.12.05.1">
+	<script type="module" src="../pages/lab-motion.js?v=2026.12.05.1"></script>
 	<title>100BeautiesLab.(百花繚乱研究所) Works/Creations DataBase API</title>
 	<meta name="description" content="自創作サークル『百花繚乱研究所』の創作データベースAPI">
 	<meta name="keywords" content="百花繚乱研究所, 100BeautiesLab, API">
 </head>
 
-<body>
+<body class="lab-page lab-api">
 	<!-- APIページヘッダー：タイトルと概要説明 -->
 	<header>
-		<h1>100BeautiesLab Works/Creations DataBase API</h1>
+		<a class="lab-brand" lang="en" href="../">100BeautiesLab. Creations DB</a>
+		<h1 lang="en" data-scramble>Works/Creations DataBase API</h1>
 		<p class="lead">このページは GitHub Pages の静的環境で動作する「百花繚乱研究所」創作キャラクターデータベースの APIです。Service Worker が <code>/api/v1/*</code> へのアクセスをフックし、<code>/data/**</code> のJSONからAPI風レスポンスを返します。</p>
 	</header>
 

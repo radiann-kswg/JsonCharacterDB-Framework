@@ -9,10 +9,13 @@
 
 ## URL パラメータ
 
-- r: 圧縮ロケータ `[<map>/]<Works_Code>/<段の値...>`（例: `r=NTS`, `r=NTS/100BL`, `r=shared/FLI/M`）。
+- r: 圧縮ロケータ `[<map>/]<Works_Code>/<段の値...>`（例: `r=NTS`, `r=NTS/RaisondetreCompany/NSQ`, `r=shared/FLI/M`）。
   map は own / shared（own は省略）。作品は `Works_Code`（`NTS`。短縮ID `NumberTales` も読める）。
-  段の値は軸の `$display.facet.codeFrom` が指す辞書列の code（例: `Suit_Code` → `M`）、宣言や辞書列が無ければ生値。
+  段の値は軸の `$display.facet.codeFrom` が指す辞書列の code（例: `Faction_Code` → `RaisondetreCompany`）、宣言や辞書列が無ければ生値。
+  辞書コードを備えた段も従来の生値のリンクを受理し、表示後にコード表記へ整える。
   未設定グループは `-`。文法は lib/relations-locator.js、値の解決は relations.js の resolveLocators()
+- バッジはリンクと同じ `Works_Code` や辞書コードを名前の横に表示する。キャラクターの関係先では `f` と同じインデックスバッジを表示する。
+  所属の `Faction_Code` は共通辞書 `data/Dictionaries/dict_Faction.json` に置く。値は同じ辞書スコープで一意とし、英数字とピリオドを使う。例として百花繚乱研究所は `r=NTS/100BL` で開ける。
 - m / d: 旧形式（マップ種別 / ドリルパス）。読み取りのみ互換、生成しない
 - g: グルーピング軸
 - f: フォーカスノード。インデックスバッジ `NTS-57`（同じバッジのノードが他にあれば `NTS-57/Db`）。旧形式のノードキー（`|` 区切り）も読める
