@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Docs (2026-12-07) — リポジトリトップ README を挿図入りに刷新
+
+- `README.md` に見出し画像（`hero.svg`）・構成図（`architecture.svg`）・キャラシート / 相関図のスクリーンショットを追加し、ナビゲーション・バッジ・GitHub の注記ブロックで読みやすく整理した。既存の説明文と表はすべて残している。
+- 挿図は `.github/assets/readme/` に置く（`.github/**` は同期対象外なので、上流からの同期で上書きされず、下流へも波及しない）。SVG は手書きで、入場アニメーションは 1 回だけ・`prefers-reduced-motion` では動かない。スクリーンショットは同梱の `Works_Sample` を表示したもの。
+
 ### Changed (2026-11-28) — Claude Code Review の失敗で失敗通知を流さない
 
 - `.github/workflows/claude-code-review.yml` の `review` / `review-push` ジョブに `continue-on-error: true` を付け、レビューが API 障害・トークン切れ等で落ちても run は成功扱いにする（レビューは参考情報で、失敗しても取り込みを止める理由にならないため）。代わりに `::warning::` の注記を残す。
