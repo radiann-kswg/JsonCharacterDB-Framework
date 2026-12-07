@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 210" width="1200" height="210" role="img" aria-labelledby="t d">
+  <title id="t">リポジトリの関係: 上流 → 本リポジトリ → 派生</title>
+  <desc id="d">上流 100BeautiesLab_CreationsDB の develop から汎用部分を同期し、本リポジトリ JsonCharacterDB-Framework（CC BY-NC 4.0）を経て、派生の RadianNs_SecondaryWorksDB（Private）へ流れる一方向の関係。</desc>
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#5fd6ff"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="210" rx="20" fill="#070b16"/>
+  <g font-family="'Segoe UI','Hiragino Sans','Noto Sans JP','Yu Gothic',sans-serif">
+    <g font-size="14" font-weight="700" fill="#9fb6d6" letter-spacing="1.5">
+      <text x="56" y="48">上流（本家DB）</text>
+      <text x="456" y="48">本リポジトリ</text>
+      <text x="856" y="48">派生（例）</text>
+    </g>
+    <rect x="40" y="62" width="320" height="100" rx="14" fill="#0f1830" stroke="#1d2a4a"/>
+    <text x="60" y="100" font-size="19" font-weight="700" fill="#e9f3ff">100BeautiesLab_CreationsDB</text>
+    <text x="60" y="132" font-size="16" fill="#9fb6d6">develop ・ 一次創作データ入り</text>
+    <rect x="440" y="62" width="320" height="100" rx="14" fill="#0f1830" stroke="#5fd6ff" stroke-width="2"/>
+    <text x="460" y="100" font-size="19" font-weight="700" fill="#e9f3ff">JsonCharacterDB-Framework</text>
+    <text x="460" y="132" font-size="16" fill="#9be9ff">汎用部分のみ ・ CC BY-NC 4.0</text>
+    <rect x="840" y="62" width="320" height="100" rx="14" fill="#0f1830" stroke="#1d2a4a"/>
+    <text x="860" y="100" font-size="19" font-weight="700" fill="#e9f3ff">RadianNs_SecondaryWorksDB</text>
+    <text x="860" y="132" font-size="16" fill="#9fb6d6">二次創作作品DB ・ Private</text>
+    <path d="M364 112H432" stroke="#5fd6ff" stroke-width="3" marker-end="url(#ar)"/>
+    <path d="M764 112H832" stroke="#5fd6ff" stroke-width="3" marker-end="url(#ar)"/>
+    <text x="600" y="194" text-anchor="middle" font-size="14" fill="#9fb6d6">同期は一方向。フレームワークの修正は上流で行う（docs/fork-sync.md）</text>
+  </g>
+</svg>

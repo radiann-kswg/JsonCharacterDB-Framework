@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="t d">
+  <title id="t">JsonCharacterDB-Framework</title>
+  <desc id="d">JSON でキャラクター設定を管理し、キャラシート・相関図・疑似 API として公開する静的サイトフレームワーク</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f1830"/>
+      <stop offset="1" stop-color="#05080f"/>
+    </linearGradient>
+    <linearGradient id="ac" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9be9ff"/>
+      <stop offset="1" stop-color="#3a86e0"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#1d2a4a" stroke-width="1" opacity=".55"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="320" rx="20" fill="url(#bg)"/>
+  <rect width="1280" height="320" rx="20" fill="url(#grid)"/>
+  <g font-family="'Segoe UI','Hiragino Sans','Noto Sans JP','Yu Gothic',sans-serif">
+    <text x="64" y="118" font-size="44" font-weight="700" fill="#e9f3ff" letter-spacing="-.5">JsonCharacterDB<tspan fill="url(#ac)">-Framework</tspan></text>
+    <text x="66" y="166" font-size="22" fill="#9fb6d6">JSON でキャラクター設定を管理し、</text>
+    <text x="66" y="198" font-size="22" fill="#9fb6d6">キャラシート・相関図・疑似 API として公開する</text>
+    <g font-size="17" font-weight="600">
+      <rect x="64" y="236" width="116" height="36" rx="18" fill="#5fd6ff" fill-opacity=".12" stroke="#5fd6ff" stroke-opacity=".5"/>
+      <text x="122" y="260" text-anchor="middle" fill="#9be9ff">ビルド不要</text>
+      <rect x="192" y="236" width="116" height="36" rx="18" fill="#5fd6ff" fill-opacity=".12" stroke="#5fd6ff" stroke-opacity=".5"/>
+      <text x="250" y="260" text-anchor="middle" fill="#9be9ff">依存ゼロ</text>
+      <rect x="320" y="236" width="140" height="36" rx="18" fill="#5fd6ff" fill-opacity=".12" stroke="#5fd6ff" stroke-opacity=".5"/>
+      <text x="390" y="260" text-anchor="middle" fill="#9be9ff">スキーマ駆動</text>
+      <rect x="472" y="236" width="150" height="36" rx="18" fill="#5fd6ff" fill-opacity=".12" stroke="#5fd6ff" stroke-opacity=".5"/>
+      <text x="547" y="260" text-anchor="middle" fill="#9be9ff">GitHub Pages</text>
+    </g>
+  </g>
+  <!-- 右側: JSON から キャラシートへ -->
+  <g font-family="ui-monospace,'Cascadia Code',Consolas,monospace" font-size="15">
+    <rect x="800" y="56" width="216" height="208" rx="14" fill="#070b16" stroke="#1d2a4a"/>
+    <circle cx="822" cy="76" r="4" fill="#ff5d6c"/><circle cx="836" cy="76" r="4" fill="#f7b733"/><circle cx="850" cy="76" r="4" fill="#2bd4a0"/>
+    <text x="820" y="112" fill="#9fb6d6">{</text>
+    <text x="836" y="136"><tspan fill="#5fd6ff">"Name_JP"</tspan><tspan fill="#9fb6d6">: </tspan><tspan fill="#e9f3ff">"…"</tspan><tspan fill="#9fb6d6">,</tspan></text>
+    <text x="836" y="160"><tspan fill="#5fd6ff">"Age"</tspan><tspan fill="#9fb6d6">: </tspan><tspan fill="#f7b733">17</tspan><tspan fill="#9fb6d6">,</tspan></text>
+    <text x="836" y="184"><tspan fill="#5fd6ff">"Relation"</tspan><tspan fill="#9fb6d6">: [</tspan></text>
+    <text x="852" y="208" fill="#9fb6d6">…</text>
+    <text x="836" y="232" fill="#9fb6d6">]</text>
+    <text x="820" y="252" fill="#9fb6d6">}</text>
+  </g>
+  <path d="M1030 160h40" stroke="url(#ac)" stroke-width="3" stroke-linecap="round"/>
+  <path d="M1062 150l12 10-12 10" fill="none" stroke="#3a86e0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g>
+    <rect x="1088" y="56" width="136" height="208" rx="14" fill="#0f1830" stroke="#5fd6ff" stroke-opacity=".55"/>
+    <rect x="1104" y="72" width="104" height="72" rx="8" fill="#3a86e0" fill-opacity=".25"/>
+    <circle cx="1156" cy="100" r="14" fill="#9be9ff" fill-opacity=".7"/>
+    <path d="M1130 144c4-18 48-18 52 0z" fill="#9be9ff" fill-opacity=".7"/>
+    <rect x="1104" y="158" width="72" height="10" rx="5" fill="#e9f3ff"/>
+    <rect x="1104" y="178" width="104" height="8" rx="4" fill="#9fb6d6" fill-opacity=".6"/>
+    <rect x="1104" y="194" width="88" height="8" rx="4" fill="#9fb6d6" fill-opacity=".6"/>
+    <rect x="1104" y="216" width="44" height="18" rx="9" fill="#2bd4a0" fill-opacity=".3"/>
+    <rect x="1154" y="216" width="44" height="18" rx="9" fill="#5fd6ff" fill-opacity=".3"/>
+  </g>
+</svg>

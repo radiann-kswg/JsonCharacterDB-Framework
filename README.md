@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./.github/assets/readme/banner.svg" alt="JsonCharacterDB-Framework — JSON でキャラクター設定を管理し、キャラシート・相関図・疑似 API として公開する" width="100%">
+</p>
+
 # JsonCharacterDB-Framework
 
 **JSON でキャラクター設定を管理し、GitHub Pages 上でキャラシート・相関図・疑似 API として公開する静的サイトフレームワークです。**
@@ -9,9 +13,17 @@
 - ライセンス: **CC BY-NC 4.0**（[LICENSE](./LICENSE)）
 - 派生実装の例: `radiann-kswg/RadianNs_SecondaryWorksDB`（二次創作作品DB / Private）
 
+<p align="center">
+  <img src="./.github/assets/readme/lineage.svg" alt="リポジトリの関係: 上流 100BeautiesLab_CreationsDB → 本リポジトリ → 派生 RadianNs_SecondaryWorksDB（同期は一方向）" width="100%">
+</p>
+
 ---
 
 ## 何ができるか
+
+<p align="center">
+  <img src="./.github/assets/readme/architecture.svg" alt="しくみ: data/ の JSON を Service Worker の疑似 API が読み、参照解決とキャッシュを行ってキャラシートと相関図が描画する。任意で Cloudflare Workers の実 API を外部クライアントへ提供できる" width="100%">
+</p>
 
 | 機能 | 実体 | 説明 |
 | --- | --- | --- |
