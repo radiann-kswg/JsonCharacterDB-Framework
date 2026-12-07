@@ -276,6 +276,7 @@ npm run dict:export-enums:prune
 - DB 個別画像は `Images/DB_<DbName>/`、References 画像は `Images/Ref_<RefName>/`、作品共通画像は `Images/General/` を使います
 - 画像の抽出/表示は `db_type.json` の `$image` 定義や型定義を参照します
 - 画像を増やすだけであれば、必ずしも `db_meta.json` 更新は不要です（ただし型定義の設計次第）
+- 別 DB の画像を同じキャラクターの画像として並べるときは `_DBCrossLinkPath` を使います。同じ作品の別 DB なら `{ "_DBCrossLinkPath": { "_Work": "PrimaryMobs", "_Field": "comics_PNGPath", "_IsoPath": ["cmc_01-001", "cmc_01-002"] } }` のように `_DB` を省いて `_Work` に DB 名を書く形と、`_IsoPath` を配列にして 1 つのラッパーで複数枚を指す形も読めます（`docs/api-sw-spec.md` §8.3）
 
 ### 7.1 NumberTales の完成イラストを公開するとき
 

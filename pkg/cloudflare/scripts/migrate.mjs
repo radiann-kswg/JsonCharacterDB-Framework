@@ -37,7 +37,8 @@ import {
   readJson,
   findJsonFiles,
   esc,
-  resolveIdxKey,
+  resolveIdxSpec,
+  buildIdxValue,
   getByPath,
   CONVENTIONAL_FILES,
   stripDbPrefix,
@@ -50,6 +51,7 @@ import {
   WRANGLER_BASE_ARGS,
   SPAWN_OPTS_BASE,
   invalidateAIImagePolicy,
+  sleepSync,
 } from "./migrate-common.mjs";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -103,15 +105,6 @@ const r2Failures = [];
 
 /** R2 API が返す一時エラー（500 等）に備えたリトライ回数 */
 const R2_MAX_ATTEMPTS = 3;
-
-/**
- * 同期的に指定ミリ秒だけ待つ（リトライのバックオフ用）。
- * migrate は逐次処理のスクリプトであり、await へ書き換えずに済ませるため Atomics.wait を使う。
- * @param {number} ms
- */
-function sleepSync(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
 
 if (!D1_ONLY) {
   console.log("\n[R2] data/** の JSON ファイルを R2 にアップロード...");
@@ -222,8 +215,10 @@ if (!R2_ONLY) {
     for (const [dbKey, dbInfo] of Object.entries(databases)) {
       const isHidden = dbInfo?.DB_Hidden ? 1 : 0;
       const layer    = dbInfo?.DB_Layer ?? "DataBases";
+      // カタログの日本語名は DB_Label_JP。DB_Label は旧形式の互換として読む
+      const label    = dbInfo?.DB_Label_JP || dbInfo?.DB_Label;
       dbsValues.push(
-        `(${esc(workKey)}, ${esc(dbKey)}, ${esc(dbInfo?.DB_Label)}, ${esc(dbInfo?.DB_Label_EN)}, ${esc(layer)}, ${isHidden})`
+        `(${esc(workKey)}, ${esc(dbKey)}, ${esc(label)}, ${esc(dbInfo?.DB_Label_EN)}, ${esc(layer)}, ${isHidden})`
       );
     }
   }
@@ -253,7 +248,7 @@ if (!R2_ONLY) {
 
     // 作品別 db_type.json から $IndexDef を読む
     const workType     = readWorkBase(workDir, "db_type.json") ?? {};
-    const defaultIdxKey = resolveIdxKey(workType.$IndexDef);
+    const defaultIdxSpec = resolveIdxSpec(workType.$IndexDef);
 
     for (const [dbKey, dbInfo] of Object.entries(databases)) {
       if (dbInfo?.DB_Hidden) continue;
@@ -287,12 +282,12 @@ if (!R2_ONLY) {
       }
 
       // 作品別 db_type.json の DB 固有 $IndexDef があれば優先
-      // 注意: resolveIdxKey() は indexDef が無くても既定値 "Num" を返すため、
-      // dbSpecificType が無いのに resolveIdxKey(undefined) を呼ぶと常に "Num" が
-      // 真値として確定してしまい defaultIdxKey に絶対フォールバックしない実バグがあった
-      // （ネスト型 $IndexDef を持つ作品の idx_key が常に誤って "Num" になっていた）。
+      // 注意: resolveIdxSpec() は indexDef が無くても既定値 "Num" を返すため、
+      // dbSpecificType が無いときに呼ぶと作品既定の $IndexDef へフォールバックしなくなる
+      // （ネスト型 $IndexDef を持つ作品の idx_key が常に誤って "Num" になっていた実バグ）。
       const dbSpecificType = workType[`$IndexDef_${dbNorm}`];
-      const idxKey = dbSpecificType ? resolveIdxKey(dbSpecificType) : defaultIdxKey;
+      const idxSpec = dbSpecificType ? resolveIdxSpec(dbSpecificType) : defaultIdxSpec;
+      const idxKey = idxSpec.idxKey;
 
       // is_private は _Commons / _Secondaries を適用「後」の値から判定する。
       // isPrivate は `_Secondaries[]._Commons.isPrivate: true` のようにシリーズ単位で
@@ -306,12 +301,13 @@ if (!R2_ONLY) {
         const rec          = records[i];
         const resolved     = resolvedRecords[i] ?? rec;
         const isPrivate    = isPublicRecord(resolved) ? 0 : 1;
-        const idxValue     = getByPath(rec, idxKey);
+        // ネスト型は子を並べた複合トークン（`LogicSeries:74x,Num:181`）。子 1 つだけでは一意にならない
+        const idxValue     = buildIdxValue(rec, idxSpec);
         const searchText   = rec?._enrichment?.searchableText ?? JSON.stringify(rec);
         const dataJson     = JSON.stringify(rec);
 
         recordValues.push(
-          `(${esc(workKey)}, ${esc(dbNorm)}, ${esc(idxKey)}, ${esc(String(idxValue ?? ""))}, ${isPrivate}, ${esc(searchText)}, ${esc(dataJson)})`
+          `(${esc(workKey)}, ${esc(dbNorm)}, ${esc(idxKey)}, ${esc(idxValue)}, ${isPrivate}, ${esc(searchText)}, ${esc(dataJson)})`
         );
       }
 

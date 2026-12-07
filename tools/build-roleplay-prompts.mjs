@@ -262,22 +262,28 @@ export function buildVars(record, ctx) {
 	// 対象コンテナは `$display.wrapper: "keyedDialogueSummary"` を宣言した `$Def_*` から自動収集し、
 	// 要素が持つキー項目（`$display.role: "dialogueKey"`）で突き合わせるため、
 	// ここに field 名ごとの分岐は持たない。`{{#each}}` から render.mjs 経由で呼ばれる。
-	vars.__dialogueKeyLabel = (() => {
-		const K = globalThis.KeyedDialogueRenderer;
-		if (!K) return null;
-		const containers = [globalMeta?.General?.$VarsDef, workMeta?.General?.$VarsDef]
+	const K = globalThis.KeyedDialogueRenderer;
+	const dialogueContainers = K
+		? [globalMeta?.General?.$VarsDef, workMeta?.General?.$VarsDef]
 			.filter((v) => v && typeof v === 'object')
 			.flatMap((varsDef) => Object.entries(varsDef))
 			.filter(([name, c]) => name.startsWith('$Def_') && c?.$display?.wrapper === K.WRAPPER_NAME)
-			.map(([, c]) => c);
-		if (!containers.length) return null;
+			.map(([, c]) => c)
+		: [];
+	const dialogueKeyNameOf = (container) => {
+		const entries = Array.isArray(container?.$DefType) ? container.$DefType : [];
+		return String(entries.find((e) => e?.$display?.role === 'dialogueKey')?.hashTag || '').trim();
+	};
+	// 本文の入っていない枠（`isBodylessDialogueItem()`）の判定をキー付き台詞リストに限るため、キー項目名を渡す
+	vars.__dialogueKeyNames = [...new Set(dialogueContainers.map(dialogueKeyNameOf).filter(Boolean))];
+	vars.__dialogueKeyLabel = (() => {
+		if (!dialogueContainers.length) return null;
 
 		return (item, itemLang) => {
 			if (!item || typeof item !== 'object' || Array.isArray(item)) return '';
 			const context = { workMeta, globalDefType: globalMeta, pageLang: itemLang || lang };
-			for (const container of containers) {
-				const entries = Array.isArray(container?.$DefType) ? container.$DefType : [];
-				const keyName = String(entries.find((e) => e?.$display?.role === 'dialogueKey')?.hashTag || '').trim();
+			for (const container of dialogueContainers) {
+				const keyName = dialogueKeyNameOf(container);
 				if (!keyName || !item[keyName]) continue;
 				const label = K.buildKeyLabel(item, container, context);
 				if (label) return label;
