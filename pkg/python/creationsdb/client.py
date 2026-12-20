@@ -542,12 +542,23 @@ def _read_dictionary_bundle(fetcher: _FsFetcher, base_path: str) -> tuple[dict, 
     return meta, vars_out
 
 
-def _merge_meta_with_vars(meta: Any, vars_dict: dict, dict_meta: dict) -> dict:
-    """vars / dict_meta をメタオブジェクトへ合流"""
+def _read_meta_dictionaries(fetcher: _FsFetcher, meta: Any, base_path: str) -> dict:
+    """各フィールドの定義を復元し、従来の行辞書を合流する。欠損時は該当定義だけを省く。"""
+    dict_meta, vars_dict = _read_dictionary_bundle(fetcher, f'{base_path}/Dictionaries')
     m = meta if isinstance(meta, dict) else {}
     meta_general = m.get('General', {}) if isinstance(m.get('General'), dict) else {}
     meta_vars = meta_general.get('$VarsDef', {}) if isinstance(meta_general.get('$VarsDef'), dict) else {}
-    merged_vars = {**meta_vars, **(vars_dict or {})}
+    merged_vars = {}
+    for key, value in meta_vars.items():
+        if isinstance(value, dict) and 'varsDefFile' in value:
+            file = value['varsDefFile']
+            if not isinstance(file, str) or not re.fullmatch(r'[A-Za-z0-9_]+\.json', file):
+                continue
+            value = fetcher.try_read_json(f'{base_path}/VarsDef/{file}')
+            if not isinstance(value, list if key.startswith('#List_') else dict):
+                continue
+        merged_vars[key] = value
+    merged_vars.update(vars_dict)
 
     base_dicts = m.get('Dictionaries', {}) if isinstance(m.get('Dictionaries'), dict) else {}
     extra_dicts = (
@@ -566,8 +577,7 @@ def _merge_meta_with_vars(meta: Any, vars_dict: dict, dict_meta: dict) -> dict:
 def _read_global_meta(fetcher: _FsFetcher) -> dict:
     """グローバルメタ (data/db_meta.json + Dictionaries 合流) を読み込み"""
     meta = fetcher.read_json('/data/db_meta.json')
-    dict_meta, vars_dict = _read_dictionary_bundle(fetcher, '/data/Dictionaries')
-    return _merge_meta_with_vars(meta, vars_dict, dict_meta)
+    return _read_meta_dictionaries(fetcher, meta, '/data')
 
 
 def _fetch_work_base_meta(fetcher: _FsFetcher, work_dir: str) -> dict:
@@ -703,17 +713,12 @@ class CreationsDBClient:
             raise CreationsDBNotFoundError(f'Work not found: {work_id}')
         return key
 
-    def _read_work_meta(self, work_key: str) -> Optional[dict]:
-        """作品メタ（辞書合流済み）を読み込む。メタ欠損時は None を返す"""
-        work_dir = self._resolve_work_dir(work_key)
+    def _read_work_catalog(self, work_dir: str) -> Optional[dict]:
+        """DB 探索と _Commons 用のカタログ。表示辞書は get_work_meta でのみ合流する。"""
         try:
-            meta = _fetch_work_base_meta(self._fetcher, work_dir)
+            return _fetch_work_base_meta(self._fetcher, work_dir)
         except Exception:
             return None  # メタは追加価値レイヤー。欠損時も DB 取得は継続させる
-        dict_meta, vars_dict = _read_dictionary_bundle(
-            self._fetcher, f'/data/{work_dir}/Dictionaries'
-        )
-        return _merge_meta_with_vars(meta, vars_dict, dict_meta)
 
     def _read_db_records(self, work_key: str, db_name: str) -> tuple[list, Optional[dict]]:
         """
@@ -725,7 +730,8 @@ class CreationsDBClient:
             raise ValueError(f'Invalid db_name: {db_name}')
         key = _capitalize(norm)
 
-        work_meta = self._read_work_meta(work_key)
+        work_dir = self._resolve_work_dir(work_key)
+        work_meta = self._read_work_catalog(work_dir)
         meta_key, db_entry = _find_meta_db_entry(
             work_meta.get('Databases') if isinstance(work_meta, dict) else {}, key
         )
@@ -734,7 +740,6 @@ class CreationsDBClient:
         if not self.include_hidden and isinstance(db_entry, dict) and db_entry.get('DB_Hidden') is True:
             raise CreationsDBNotFoundError(f'DB not found: {work_key}/{db_name}')
 
-        work_dir = self._resolve_work_dir(work_key)
         layer = _resolve_db_layer(db_entry)
         base = _build_db_base_path(work_dir, layer)
         configured_file = _resolve_db_file(db_entry)
@@ -784,7 +789,7 @@ class CreationsDBClient:
             各要素: ``{key, Title_JP, Title_EN, Works_Summary_JP, Works_Summary_EN,
             Works_Shared, OldTitles, Works_OfficialLinks}``
         """
-        global_meta = _read_global_meta(self._fetcher)
+        global_meta = self._fetcher.read_json('/data/db_meta.json')
         creation_works = global_meta.get('CreationWorks') or {}
         result = []
         for key, info in (creation_works.items() if isinstance(creation_works, dict) else []):
@@ -821,10 +826,11 @@ class CreationsDBClient:
             ``Works_Hidden`` の作品、またはメタが存在しない場合
         """
         key = self._require_visible_work(work_id)
-        meta = self._read_work_meta(key)
+        work_dir = self._resolve_work_dir(key)
+        meta = self._read_work_catalog(work_dir)
         if meta is None:
             raise CreationsDBNotFoundError(f'Work meta not found: {work_id}')
-        return meta
+        return _read_meta_dictionaries(self._fetcher, meta, f'/data/{work_dir}')
 
     def get_work_type(self, work_id: str) -> dict:
         """作品別の型定義（db_type.json）を取得。未存在時は空 dict"""
@@ -842,7 +848,7 @@ class CreationsDBClient:
         """
         key = self._require_visible_work(work_id)
         work_dir = self._resolve_work_dir(key)
-        work_meta = self._read_work_meta(key)
+        work_meta = self._read_work_catalog(work_dir)
 
         exist = []
         databases = (work_meta or {}).get('Databases') or {}

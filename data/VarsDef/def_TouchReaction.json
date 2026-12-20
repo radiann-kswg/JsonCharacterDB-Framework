@@ -1,0 +1,40 @@
+{
+  "$DefType": [
+    {
+      "hashTag": "Action",
+      "$type": "#ListIndex",
+      "$dict": "TouchAction",
+      "hashTag_JP": "行為",
+      "hashTag_EN": "Action",
+      "$display": {
+        "role": "dialogueKey"
+      }
+    },
+    {
+      "hashTag": "value_JP",
+      "$type": "#Dialogue|#Null",
+      "hashTag_JP": "反応台詞(和)"
+    },
+    {
+      "hashTag": "value_EN",
+      "$type": "#Dialogue|#Null",
+      "hashTag_EN": "Reaction"
+    },
+    {
+      "hashTag": "about_JP",
+      "$type": "#String_JP|#Null",
+      "hashTag_JP": "補足(和)"
+    },
+    {
+      "hashTag": "about_EN",
+      "$type": "#String_EN|#Null",
+      "hashTag_EN": "Note"
+    }
+  ],
+  "$display": {
+    "wrapper": "keyedDialogueSummary",
+    "arrayLayout": "multiline"
+  },
+  "hashTag_JP": "接触への反応",
+  "hashTag_EN": "Touch Reaction"
+}

@@ -1,0 +1,25 @@
+{
+  "$display": {
+    "wrapper": "baseAreaSummary"
+  },
+  "$DefType": [
+    {
+      "hashTag": "Area",
+      "$type": "#DictIndex",
+      "$dict": "Area",
+      "hashTag_JP": "地域(エリア)"
+    },
+    {
+      "hashTag": "BaseAreaAbout_JP",
+      "$type": "#Summary|#Null",
+      "hashTag_JP": "地域補足"
+    },
+    {
+      "hashTag": "BaseAreaAbout_EN",
+      "$type": "#Summary|#Null",
+      "hashTag_EN": "Area Supplement"
+    }
+  ],
+  "hashTag_JP": "活動地域",
+  "hashTag_EN": "Base Area"
+}

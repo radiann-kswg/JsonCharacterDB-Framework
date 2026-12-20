@@ -38,6 +38,15 @@ npm run roleplay:check    # CI: 差分（新規/マージ更新）があれば e
 `--work=<Name>` / `--db=<Name>` / `--id=<Value>` / `--lang=jp|en`（en はフェーズ4）/ `--report=<path>`
 （既定 `.cache/roleplay-report.json`）。
 
+### 台詞例不足の警告（#72）
+
+`--lang=jp` では、どのモードでも補完済みレコードの `ConversationPattern.DialogueExamples` から、本文を表示できる要素を 1 要素 1 件として数えます。
+台詞例が 0〜2 件、または 4 件以下で、テンプレート展開直後の「口調」節に
+`方言` `訛` `なまり` `語尾` `口癖` `崩` のいずれかがあるキャラを `WARN[dialogue]` として出します
+（レポート JSON の `warnings`）。台詞例が少ないと、AI が口調の説明の語を手がかりに方言や語尾を強めて補いやすいためです。
+警告だけで終了コードは変えません。台詞例は作者が `ConversationPattern.DialogueExamples` へ手入力します。
+テンプレートの「口調の例」の直後には、方言・語尾を例より強めないよう促す固定の一文を置いています。
+
 > CLI はシバン非依存で動きます（`node tools/build-roleplay-prompts.mjs` で起動）。vitest 4.1.0 はテスト
 > 対象モジュールを関数ラップして評価するため、テストから import される本ファイルの先頭にシバン行は置きません
 > （置くと suite 読み込み時に `SyntaxError` になる）。

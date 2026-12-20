@@ -1,0 +1,58 @@
+{
+  "$DefType": [
+    {
+      "hashTag": "Formation",
+      "$type": "#DictIndex|#Null",
+      "$dict": "Formation",
+      "hashTag_JP": "形態名",
+      "hashTag_EN": "Formation"
+    },
+    {
+      "hashTag": "Costume",
+      "$type": "#DictIndex|#Null",
+      "$dict": "Costume",
+      "hashTag_JP": "衣装",
+      "hashTag_EN": "Costume"
+    },
+    {
+      "hashTag": "BodyPart",
+      "$type": "#ListIndex[]|#Null",
+      "hashTag_JP": "身体部位",
+      "hashTag_EN": "Body Part"
+    },
+    {
+      "hashTag": "Laterality",
+      "$type": "#ListIndex|#Null",
+      "hashTag_JP": "左右",
+      "hashTag_EN": "Laterality"
+    },
+    {
+      "hashTag": "DesignElement",
+      "$type": "#ListIndex|#Null",
+      "hashTag_JP": "デザイン要素",
+      "hashTag_EN": "Design Element"
+    },
+    {
+      "hashTag": "Attrs",
+      "$type": "$Def_AppearanceAttr[]|#Null",
+      "hashTag_JP": "属性リスト",
+      "hashTag_EN": "Attributes"
+    },
+    {
+      "hashTag": "img_PNGName",
+      "$type": "#PNGFileName|#Null",
+      "hashTag_JP": "部位詳細画像",
+      "hashTag_EN": "Detail Image"
+    },
+    {
+      "hashTag": "Note_JP",
+      "$type": "#String|#Null",
+      "hashTag_JP": "補足テキスト"
+    },
+    {
+      "hashTag": "Note_EN",
+      "$type": "#String_EN|#Null",
+      "hashTag_EN": "Note"
+    }
+  ]
+}

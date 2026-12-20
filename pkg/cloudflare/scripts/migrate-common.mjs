@@ -69,9 +69,7 @@ export function invalidateAIImagePolicy({ repoRoot, bucket, dryRun }) {
  *  database_id（UUID）を解決できない問題を防ぐ。 */
 const WRANGLER_CONFIG_REL = "pkg/cloudflare/wrangler.toml";
 
-/** D1 バッチ INSERT の既定行数。1 ファイル = 1 SQL 文にする単位。
- *  レコード JSON は大きいため SQLITE_TOOBIG 回避で 1 レコード 1 INSERT にしており、
- *  この値は SQL ファイル 1 本あたりの文数（= レコード数）の上限。 */
+/** D1 投入に使う SQL ファイル 1 本あたりの既定文数。 */
 const DEFAULT_D1_BATCH_SIZE = 10;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -377,6 +375,36 @@ export function resolveDbBasePath(dataDir, workDir, layer) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * 同じレコードをバッチ再試行で二重投入しない INSERT 文を組み立てる。
+ * 索引値が同じ別レコードや、元データにある同一レコードの出現数を維持する。
+ * SQLITE_TOOBIG を避けるため、JSON のサイズにかかわらず 1 レコードを 1 文で処理する。
+ * @param {string[]} valueParts - 作品・DB・索引・公開区分・検索テキスト・JSON の VALUES 行
+ * @returns {string[]}
+ */
+export function buildRecordInserts(valueParts) {
+  const columns = "work_key, db_name, idx_key, idx_value, is_private, searchable_text, data_json";
+  const occurrences = new Map();
+  return valueParts.map((values) => {
+    const occurrence = (occurrences.get(values) ?? 0) + 1;
+    occurrences.set(values, occurrence);
+    return `WITH incoming (${columns}) AS (VALUES
+${values})
+INSERT INTO records (${columns})
+SELECT * FROM incoming
+WHERE (
+  SELECT COUNT(*) FROM records AS existing
+  WHERE existing.work_key = incoming.work_key
+    AND existing.db_name = incoming.db_name
+    AND existing.idx_key = incoming.idx_key
+    AND existing.idx_value IS incoming.idx_value
+    AND existing.is_private = incoming.is_private
+    AND existing.searchable_text IS incoming.searchable_text
+    AND existing.data_json = incoming.data_json
+) < ${occurrence};`;
+  });
+}
+
+/**
  * D1 への SQL 実行関数を生成する。
  * `dryRun` / `dbId` / 一時 SQL の出力先はスクリプトごとに異なるため、
  * モジュールスコープの定数ではなくここで束ねる。
@@ -386,8 +414,7 @@ export function resolveDbBasePath(dataDir, workDir, layer) {
  * @param {string} opts.dbId - D1 データベース名
  * @param {boolean} [opts.dryRun] - true なら SQL を実行せず内容だけ出力
  * @param {string} [opts.tmpDirName] - `.cache/<name>/` に一時 SQL を書き出す
- * @param {number} [opts.batchSize] - d1BatchInsert の 1 ファイルあたり文数
- * @returns {{d1Execute: (label: string, sql: string) => void, d1BatchInsert: (table: string, columns: string, valueParts: string[], labelPrefix: string) => void}}
+ * @param {number} [opts.batchSize] - 1 ファイルあたりの SQL 文数
  */
 export function createD1Runner({
   repoRoot,
@@ -414,8 +441,8 @@ export function createD1Runner({
     const tmpFile = join(tmpSqlDir, `${label.replace(/\W+/g, "_")}.sql`);
     writeFileSync(tmpFile, sql, "utf8");
     // --clean で全削除した後の投入途中に 1 回の瞬断（wrangler の "fetch failed"）で落ちると、
-    // D1 が欠けたまま残る（2026-12-02 に実際に発生）。投入 SQL は DELETE / INSERT OR REPLACE だけで
-    // 再実行しても結果が変わらないため、同じバッチをリトライする。
+    // D1 が欠けたまま残る。呼び出し側は、投入後に応答を受け取れず
+    // 同じバッチを実行した場合も結果が変わらない SQL を渡す。
     for (let attempt = 1; ; attempt++) {
       try {
         execFileSync(
@@ -437,22 +464,30 @@ export function createD1Runner({
   }
 
   /**
-   * INSERT 文を batchSize 行ごとに分割して実行する。
-   * レコード JSON は大きいため SQLITE_TOOBIG 回避で 1 レコード 1 INSERT 文にする。
+   * SQL 文を batchSize 件ごとに分割して実行する。
+   * @param {string[]} statements - 再実行可能な SQL 文
+   * @param {string} labelPrefix - ログと SQL ファイル名の接頭辞
+   */
+  function d1ExecuteBatches(statements, labelPrefix) {
+    for (let i = 0; i < statements.length; i += batchSize) {
+      const chunk = statements.slice(i, i + batchSize);
+      d1Execute(`${labelPrefix} [${i + 1}-${i + chunk.length}]`, chunk.join("\n"));
+    }
+  }
+
+  /**
+   * 主キーで置換可能なテーブルへ INSERT 文を分割して実行する。
    * @param {string} table
    * @param {string} columns
    * @param {string[]} valueParts - 各行の VALUES(...) 部分
    * @param {string} labelPrefix
    */
   function d1BatchInsert(table, columns, valueParts, labelPrefix) {
-    for (let i = 0; i < valueParts.length; i += batchSize) {
-      const chunk = valueParts.slice(i, i + batchSize);
-      const sql = chunk
-        .map((v) => `INSERT OR REPLACE INTO ${table} (${columns}) VALUES\n${v};`)
-        .join("\n");
-      d1Execute(`${labelPrefix} [${i + 1}-${i + chunk.length}]`, sql);
-    }
+    const statements = valueParts.map((values) =>
+      `INSERT OR REPLACE INTO ${table} (${columns}) VALUES\n${values};`
+    );
+    d1ExecuteBatches(statements, labelPrefix);
   }
 
-  return { d1Execute, d1BatchInsert };
+  return { d1Execute, d1ExecuteBatches, d1BatchInsert };
 }

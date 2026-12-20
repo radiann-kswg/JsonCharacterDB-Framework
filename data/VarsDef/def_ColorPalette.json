@@ -1,0 +1,49 @@
+{
+  "$DefType": [
+    {
+      "hashTag": "Role",
+      "$type": "#ListIndex|#Null",
+      "hashTag_JP": "配色役割",
+      "hashTag_EN": "Role"
+    },
+    {
+      "hashTag": "Hex",
+      "$type": "#Hexcode_Color|#Null",
+      "hashTag_JP": "カラーコード",
+      "hashTag_EN": "Color Code"
+    },
+    {
+      "hashTag": "ColorName_JP",
+      "$type": "#String|#Null",
+      "hashTag_JP": "色名"
+    },
+    {
+      "hashTag": "ColorName_EN",
+      "$type": "#String_EN|#Null",
+      "hashTag_EN": "Color Name"
+    },
+    {
+      "hashTag": "AppliesTo",
+      "$type": "#ListIndex[]|#Null",
+      "hashTag_JP": "適用部位",
+      "hashTag_EN": "Applies To"
+    },
+    {
+      "hashTag": "Formation",
+      "$type": "#DictIndex|#Null",
+      "$dict": "Formation",
+      "hashTag_JP": "形態名",
+      "hashTag_EN": "Formation"
+    },
+    {
+      "hashTag": "Note_JP",
+      "$type": "#String|#Null",
+      "hashTag_JP": "補足テキスト"
+    },
+    {
+      "hashTag": "Note_EN",
+      "$type": "#String_EN|#Null",
+      "hashTag_EN": "Note"
+    }
+  ]
+}

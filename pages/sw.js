@@ -20,6 +20,7 @@ importScripts(
   '../lib/basic-renders/def-object-common.js',
   '../lib/basic-renders/faction.js',
   '../lib/basic-renders/baseArea.js',
+  '../lib/basic-renders/termOrigin.js',
   '../lib/sw-common.js',
   '../lib/data-common.js'
 );
@@ -76,7 +77,7 @@ class PagesServiceWorker extends StandardServiceWorker {
 
     let records = await this.dataFetcher.readDB(workId, dbName);
     try {
-      const workMeta = await this.dataFetcher.readWorkMeta(workId);
+      const workMeta = await this.dataFetcher.readWorkMeta(workId, { catalogOnly: true });
       records = CommonsProcessor.applyCommonsToRecords(records, workMeta, dbName);
     } catch {
       // メタ欠損時は _Commons 適用をスキップ

@@ -9,6 +9,9 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { globSync } from 'glob';
+import { CreationsDBClient } from '../pkg/nodejs/index.mjs';
+import { readMetaSync } from '../pkg/nodejs/vars-def.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -37,6 +40,119 @@ function loadSwCommonIntoContext(overrides = {}) {
 }
 
 describe('ApiEndpointHandlers merges vars defs across meta/type sources', () => {
+  it('展開は非破壊で宣言順を保ち、不正パス・欠損・型違いの定義だけを省く', async () => {
+    const calls = [];
+    const ctx = loadSwCommonIntoContext({ fetch: async url => {
+      const path = new URL(url).pathname;
+      calls.push(path);
+      return path.endsWith('dict_A.json') ? new Response('[{"a":1}]') : new Response('', { status: 404 });
+    } });
+    const reader = new ctx.self.DataFetcher(new ctx.self.SWConfig('/pages'));
+    const meta = { Databases: { '#DB_Test': { DB_Hidden: true } }, General: { $VarsDef: {
+      '#List_A': { varsDefFile: 'dict_A.json' },
+      $Def_Inline: { $DefType: [] },
+      $Def_Wrong: { varsDefFile: 'dict_A.json' },
+      $Def_Missing: { varsDefFile: 'def_B.json' },
+      $Def_Nested: { varsDefFile: 'VarsDef/dict_C.json' },
+      $Def_Unsafe: { varsDefFile: '../dict_C.json' }
+    } } };
+    reader.beginRequestScope();
+    const resolved = await reader.resolveVarsDefFiles(meta, '/data/Localization');
+    reader.endRequestScope();
+    expect(calls).toEqual(['/data/Localization/VarsDef/dict_A.json', '/data/Localization/VarsDef/def_B.json']);
+    expect(Object.keys(resolved.General.$VarsDef)).toEqual(['#List_A', '$Def_Inline']);
+    expect(resolved.General.$VarsDef['#List_A']).toEqual([{ a: 1 }]);
+    expect(resolved.Databases['#DB_Test'].DB_Hidden).toBe(true);
+    expect(meta.General.$VarsDef['#List_A'].varsDefFile).toBe('dict_A.json');
+  });
+
+  it('カタログだけなら辞書を読まず、展開結果の共有はリクエスト内に限る', async () => {
+    const calls = [];
+    const ctx = loadSwCommonIntoContext({ fetch: async url => {
+      const path = new URL(url).pathname;
+      calls.push(path);
+      if (path === '/data/db_meta.json') {
+        return Response.json({ General: { $VarsDef: { '#List_A': { varsDefFile: 'dict_A.json' } } } });
+      }
+      return Response.json(path.endsWith('dict_A.json') ? [1] : {});
+    } });
+    const reader = new ctx.self.DataFetcher(new ctx.self.SWConfig('/pages'));
+    reader.beginRequestScope();
+    const catalog = await reader.readGlobalMeta({ catalogOnly: true });
+    expect(calls).toEqual(['/data/db_meta.json']);
+    const [a, b] = await Promise.all([reader.readGlobalMeta(), reader.readGlobalMeta()]);
+    reader.endRequestScope();
+    expect(a).toBe(b);
+    expect(a.General.$VarsDef['#List_A']).toEqual([1]);
+    expect(catalog.General.$VarsDef['#List_A']).toEqual({ varsDefFile: 'dict_A.json' });
+    expect(await reader.readGlobalMeta()).not.toBe(a);
+  });
+
+  it('行辞書も並行取得し、完了順にかかわらず共有リストを宣言順に連結する', async () => {
+    const ctx = loadSwCommonIntoContext();
+    const reader = new ctx.self.DataFetcher(new ctx.self.SWConfig('/pages'));
+    const entry = { compatListKey: '#List_Class', scopeField: { id: 1 } };
+    reader.readDictionaryMeta = async () => ({ Dictionaries: {
+      '#Dict_A': { ...entry, dictFile: 'Class/dict_A.json' }, '#Dict_B': entry, '#Dict_C': entry
+    } });
+    const original = [];
+    reader.readDictionaryType = async () => ({ $VarsDef: { '#List_Class': original } });
+    const calls = [];
+    reader.fetchJSON = async path => {
+      calls.push(path);
+      if (path.endsWith('/Class/dict_A.json')) {
+        await Promise.resolve();
+        return [{ parallel: calls.length === 3 }];
+      }
+      if (path.endsWith('dict_B.json')) throw new Error('missing');
+      return [{ id: 3 }];
+    };
+    const { vars } = await reader.readDictionaryBundle('/data/Dictionaries');
+    expect(vars['#List_Class']).toEqual([{ id: 1, parallel: true }, { id: 3 }]);
+    expect(original).toEqual([]);
+    expect(vars['#List_Class'][0]).not.toBe(vars['#Dict_A'][0]);
+  });
+
+  it('全スコープのフィールド別辞書を SW・Node・配信用メタで同じ形に復元する', async () => {
+    const ctx = loadSwCommonIntoContext({ fetch: async url => {
+      try { return new Response(loadText(new URL(url).pathname.slice(1))); }
+      catch { return new Response('', { status: 404 }); }
+    } });
+    const reader = new ctx.self.DataFetcher(new ctx.self.SWConfig('/pages'));
+    const handlers = new ctx.self.ApiEndpointHandlers(reader);
+    const client = new CreationsDBClient(repoRoot, { includeHidden: true });
+    const paths = globSync('data/**/db_meta.json', { cwd: repoRoot, posix: true });
+    const files = [];
+    for (const path of paths) {
+      const declarations = JSON.parse(loadText(path)).General?.$VarsDef ?? {};
+      const keys = Object.keys(declarations).filter(k => declarations[k]?.varsDefFile);
+      if (!keys.length) continue;
+      for (const key of keys) {
+        const { varsDefFile } = declarations[key];
+        const prefix = key.startsWith('$Def_') ? 'def' : key.startsWith('$EnumDef_') ? 'enum' : 'dict';
+        expect(varsDefFile, path + ' ' + key).toBe(prefix + key.slice(key.indexOf('_')) + '.json');
+        files.push(path.replace(/(?:DataBases\/)?db_meta\.json$/, 'VarsDef/' + varsDefFile));
+      }
+      const expected = readMetaSync(join(repoRoot, path));
+      const scope = path.split('/')[1];
+      if (scope === 'References' || scope === 'Localization') {
+        const res = await handlers.routeCommonEndpoints(['layers', scope, 'meta']);
+        expect(await res.json(), path).toEqual(expected);
+        continue;
+      }
+      const global = scope === 'db_meta.json';
+      const sw = global ? await reader.readGlobalMeta() : await reader.readWorkMeta('#' + scope);
+      const node = global ? await client.getMeta() : await client.getWorkMeta(scope);
+      for (const result of [sw, node]) {
+        const vars = result.General.$VarsDef;
+        expect(Object.keys(vars).filter(k => keys.includes(k)), path).toEqual(keys);
+        for (const key of keys) expect(vars[key], path + ' ' + key).toEqual(expected.General.$VarsDef[key]);
+      }
+    }
+    expect(files.sort()).toEqual(globSync('data/**/VarsDef/*.json', { cwd: repoRoot, posix: true }).sort());
+    expect((await handlers.routeCommonEndpoints(['layers', '..', 'meta'])).status).toBe(404);
+  });
+
   it('handleDeftypeGlobalEndpoint includes type-side enum definitions', async () => {
     const ctx = loadSwCommonIntoContext();
     const ApiEndpointHandlers = ctx?.self?.ApiEndpointHandlers;

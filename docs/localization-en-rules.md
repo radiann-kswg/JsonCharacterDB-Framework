@@ -13,6 +13,7 @@
 - **既にある日本語を訳す入力補助に限る**: 未記入のキャラ設定・台詞・固有用語などの創作本文を新規生成しない。翻訳元の JP が無いフィールドは空のままにする。
 - **既存 `_EN` は上書きしない**: 空（`null`/`""`/未定義）のときだけ訳案を補う（詳細は §0）。
 - **固有名詞は監修辞書に固定**: 早見表 [`localization-glossary-quickref.md`](localization-glossary-quickref.md) → 辞書本体（`data/Localization/trans_*.json` / `data/References/ref_*.json` / `data/Dictionaries/dict_*.json`）の順に確認し、勝手な別訳を作らない。作品タイトルの英名は `Works_` 識別子が正。
+- **陣営の略称**は、作品概要・キャラ概要・経歴などの長文で使う。百花繚乱研究所は `100 Beauties Lab.`、夜月機関は `Yadzuki Org.`。辞書の正式名はそれぞれ `HundredBeauties Laboratory`、`Yadzuki Organization`。
 - **`hideText` を尊重**: `{ "hideText": "..." }` はマスク。訳したり展開したりしない。
 - **マスクは片方だけでよい**（2026-08-20〜）: `{ "hideText": "..." }` は `#List_hideText` の辞書コードなので、
   `_JP` 側にだけ書けば英語ページでも対訳（例: `極秘事項` → `Confidential`）が出ます。`_EN` 側へマスクを複製する必要はありません。
@@ -567,7 +568,7 @@ NT db_SelfSecondary 等でよく使われる頻出パターン:
 - `ChronospecName_EN`: 詩的な英語表現（`"Beginning of Impulse"` 等）
 - `ChronospecAbout_EN`: 時間能力の効果説明（13 件）。主語を省いた動詞句で統一。例: `時間の進行を加速させる` → `Accelerates the flow of time` / `時間の進行を止めて動きを封じる` → `Stops the flow of time, sealing movement` / `時間を逆行し傷を癒す` → `Reverses time to heal wounds`。
 - `ChronoizedAbout_EN`: 複数段落可
-- `Career_EN`: 経歴文（13 件）。複数文の散文。`夜月機関` → `Yadzuki Orgs`、登場キャラ名は `'Name'` 形式で引用するなど、固有名詞の既存訳を踏襲する。
+- `Career_EN`: 経歴文（13 件）。複数文の散文。夜月機関は略称 `Yadzuki Org.` を使い、登場キャラ名は `'Name'` 形式で引用する。
 
 ### 4-5. DestinyFoxRecords / Proxies
 
@@ -714,3 +715,20 @@ function setCommentEN(record, type, targetNum, enText) {
 | 実装方針 | `docs/implementation-playbook.md` |
 | 英訳作業進捗（最新） | `_work_in_progress/2026-06-24_progress_localization-rules-audit.md` |
 | 英訳作業進捗（旧） | `_work_in_progress/2026-06-15_progress_localization-audit.md` |
+| 校正の判断台帳       | `_work_in_progress/2026-10-07_localize-proofread-ledger.md`（Skill `localize-proofread` の fix / suggest の採否） |
+
+---
+
+## 9. 命名の由来言語（`Origin`）— 2026-10-07〜
+
+固有名詞の命名に使った語を、辞書・資料やキャラクター名に紐づけて記録する。英語から作った造語も対象とする。
+
+- **置き場**は `Localization/trans_*.json`、`References/ref_*.json`、陣営・クラスの辞書行の `Origin`。キャラDBでは活動名に `NameOrigin`、正式名に `FormalNameOrigin` を使う。命名に使った語を1つずつ記録する（例 `Liú.YuánHuà` は `Liú` と `YuánHuà`）。
+- **形**: `"Origin": [{ "OriginLang": "de", "OriginTerm": "Zehn", "OriginReading_JP": "ツェーン", "OriginNote_JP": "...", "OriginNote_EN": "..." }]`
+  - `OriginLang` はグローバル `data/db_meta.json` の `#List_OriginLang` のコード。足りない言語は `OriginLang_JP` / `OriginLang_EN` のラベルとともに追加する。
+  - `OriginTerm` は命名に使った原綴り。ロシア語のキリル文字などは原綴りのまま保持し、ピンインは声調付きで記録する。 `OriginReading_JP` は作中で使う片仮名読み。
+  - 複数言語の合成語（例: 希 *deka* + 仏 *lune*）は要素を 1 つずつ配列に並べる
+- **表示**は、対訳辞書と資料では「命名の由来言語」欄（`termOriginSummary`）。キャラ詳細では、キャラ・陣営・クラス名のそばに原綴りだけを添える。
+- **作中の現地文字表記**は、正式に採用された表記を `Name`、`FormalName`、`ModelName`、`ModelNumber` や、陣営・クラス名に対応する `_RU` / `_EL` の欄（例 `ModelNumber_RU`）に記録する。日本語・英語・日英併記の各画面で、英名やラテン文字ベースの名称、和英共通のモデル名と型番に添える。
+- **運用**: `localize-proofread` のレーン C は、既存データから原綴りと読みの候補を出す。採用する値は User が決める。 `Origin` に記入済みの由来は、以後の校正で作中表記の意図を確認する根拠にする。
+- **用語集との関係**: `Origin` は入れ子なので `tools/deepl/build-glossary-source.mjs` の JP↔EN 抽出対象にならない（DeepL 用語集には影響しない）。

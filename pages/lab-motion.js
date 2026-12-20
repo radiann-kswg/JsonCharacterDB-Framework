@@ -35,3 +35,29 @@ export function scrambleText(target) {
 }
 
 globalThis.document?.querySelectorAll('[data-scramble]').forEach(scrambleText);
+
+// トップの一枚ページだけ: 画面に入った見出しとカードを表示し、右端ナビの現在地を更新する。
+const home = globalThis.document?.querySelector('.lab-home');
+if (home && 'IntersectionObserver' in window) {
+	if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+		document.documentElement.classList.add('reveal-ready');
+		const reveal = new IntersectionObserver((entries) => {
+			for (const entry of entries) {
+				if (!entry.isIntersecting) continue;
+				entry.target.classList.add('is-visible');
+				reveal.unobserve(entry.target);
+			}
+		}, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+		home.querySelectorAll('[data-reveal]').forEach((el) => reveal.observe(el));
+	}
+
+	const links = new Map([...home.querySelectorAll('.lab-home__nav a')].map((a) => [a.hash.slice(1), a]));
+	const current = new IntersectionObserver((entries) => {
+		for (const entry of entries) {
+			if (!entry.isIntersecting) continue;
+			links.forEach((a, id) => a.toggleAttribute('aria-current', id === entry.target.id));
+			if (links.has(entry.target.id)) links.get(entry.target.id).setAttribute('aria-current', 'location');
+		}
+	}, { rootMargin: '-45% 0px -50% 0px' });
+	home.querySelectorAll('[data-section][id]').forEach((el) => current.observe(el));
+}

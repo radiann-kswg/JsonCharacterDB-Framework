@@ -185,7 +185,7 @@
   - 数値
 - `#String_withAbout`, `#Summary_withAbout`, `#Dialogue_withAbout`
   - `value` と `about_JP/about_EN/about` を持つ補足付き値
-- `$Def_TouchReaction`, `$Def_MotifCommentary`
+- `$Def_TouchReaction`, `$Def_MotifCommentary`, `$Def_SceneLine`
   - **キー付き台詞リスト**。`#Dialogue_bilingual` に「辞書コードのキー項目」を足した形（`{ Action, value_JP, value_EN, about_JP, about_EN }` / `{ Topic, TopicValue, value_JP, … }`）。Bot など外部クライアントがキーで安定して引けるよう、キー項目は生の日本語文字列ではなく `#ListIndex` ＋ `$dict` の辞書コードで持つ。表示は `keyedDialogueSummary` wrapper が `キー：台詞（補足）` へ整形する（`docs/wrapper-summary-registry.md`）
 - **`_JP` / `_EN` 分離フィールドの参照**
   - 参照側（`_Jump` の `hashTag`、`_Search` の `hashTag`）は `TypeDefUtils.expandLangAliasCandidates()` で
@@ -238,7 +238,7 @@
   - 単位表示
 - `role`
   - wrapper formatter が子要素を意味単位で読むための役割名
-  - 例: `factionCode`（辞書コードを持つ主要素）/ `dialogueKey`（台詞リストのキー項目。`$dict` で辞書名を宣言）/ `dialogueKeyValue`（キーへ連結する数値・識別子。`ライフパス` ＋ `3` → `ライフパス3`） / `dialogueRank`（キーの後ろへ付ける評価。`ライフパス3［S］`）
+  - 例: `factionCode`（辞書コードを持つ主要素）/ `dialogueKey`（台詞リストのキー項目。`$dict` で辞書名を宣言）/ `dialogueKeyValue`（キーへ連結する数値・識別子。`ライフパス` ＋ `3` → `ライフパス3`） / `dialogueRank`（キーの後ろへ付ける評価。`ライフパス3［S］`） / `dialogueSpeaker`（会話シーンの話し手。`$Def_DBLinkRef` の `label_*` を接頭辞にする）
 - `auto:false`
   - 自動表示から除外
 - `aliasOf`
@@ -279,9 +279,30 @@
 
 ### 3.4 `$VarsDef`
 
-`$VarsDef` は enum/list 辞書です。`db_meta.json(General.$VarsDef)` だけでなく `db_type.json($VarsDef)` 側にも置けます。
+`$VarsDef` は列挙値・リスト・構造型の定義をまとめます。`db_meta.json` の `General.$VarsDef` は宣言順の索引です。各ファイルの最上位に、キーの値だった配列またはオブジェクトをそのまま置きます。
 
-よくある形:
+```json
+{
+  "$Def_Day": { "varsDefFile": "def_Day.json" },
+  "$EnumDef_Rarity": { "varsDefFile": "enum_Rarity.json" },
+  "#List_OriginLang": { "varsDefFile": "dict_OriginLang.json" }
+}
+```
+
+| 宣言元 | ファイルの置き場所 |
+| --- | --- |
+| `data/db_meta.json` | `data/VarsDef/` |
+| `data/Works_*/DataBases/db_meta.json` | `data/Works_*/VarsDef/` |
+| `data/References/db_meta.json` | `data/References/VarsDef/` |
+| `data/Localization/db_meta.json` | `data/Localization/VarsDef/` |
+
+`varsDefFile` は英数字・アンダースコアと拡張子 `.json` だけのファイル名です。接頭辞は `$Def_*` が `def_`、`$EnumDef_*` が `enum_`、`#List_*` と `$EnumLink_*` が `dict_` です。ローダーは宣言したファイルを各ルートの `VarsDef/` から読み、同名のファイルも作品・レイヤー別に扱います。`Dictionaries/db_meta.json` の行辞書には従来の `dictFile` を使います。
+
+SW と各クライアントのメタ取得では、読み込めない定義や型の違う定義だけを省きます。編集ツールと R2 投入前の検証には `pkg/nodejs/vars-def.mjs` の `readMetaSync()` を使い、参照不備はエラーにします。従来のインライン値も読み取れます。`db_type.json` 側の `$VarsDef` の書式と合流順は変わりません。
+
+キャラシートで `$EnumDef_Rarity,$EnumLink` のように型を宣言した子要素は、`$display.enumLinkKey` を優先します。子の名前が列挙型名と同じときは、その親のフィールド名で作品のリンク辞書を探します。たとえば `ExistingRarity.Rarity` は `$EnumLink_ExistingRarity` が対象です。該当する定義がなければ列挙型名のリンク辞書も探し、対応コードがなければ共通の列挙ラベルを使います。
+
+展開後の例を示します。
 
 ```json
 "$VarsDef": {
@@ -325,7 +346,7 @@
   ```
 - `scopeField` の値は、**対象フィールドの型に合わせた構造化形式**（`Belonging` が `$Def_Faction[]` なら `{ "Faction": "…" }`）を正とします。スカラー文字列（`"Belonging": "シンフォニー.XVI"`）も引き続き読めます（作品別 `Dictionaries/db_meta.json` の既存宣言向け）。比較時はレコード側・辞書行側の双方を配下のスカラーへ展開して突き合わせるため（`lib/basic-renders/type-common.js` の `scopeValueCandidates()`）、どちらの形式でも同じ行に解決されます。構造化値に複数のスカラーが含まれる場合は、そのすべてがレコード側に含まれることを要求します。
 - `scopeField.Belonging` に書く値は、グローバル辞書 `dict_Faction.json` の `Faction` と**同じ文字列**にしてください（表記ゆれ・異体字（例: 錬 / 練）があると一致せず、その辞書の全行が解決されません）。
-- 辞書本体（`dict_*.json`）側には行ごとにタグを書きません。`scopeField` の内容は、読み込み時（`lib/sw-common.js` の `readDictionaryBundle()` / `pages/characters.js` の `fetchDirectDictionaryBundle()` / テストの `loadDictionaryBundle()`）に辞書の全行へ自動合成されます（行が同名キーを既に持つ場合は行の値を優先）。
+- 辞書本体（`dict_*.json`）側には行ごとにタグを書きません。`lib/sw-common.js` の `readDictionaryBundle()` が `scopeField` を全行へ合成します。行が同名キーを持つ場合は行の値を優先します。キャラシートの直接取得時も同じ処理を使います。
 - `scopeField` を持たない辞書（大多数）の行は「スコープを問わない共通行」として扱われます。
 - 解決順（`pages/characters.js` の `resolveVarsDefLabelPack()`）は「同一レコードの対応フィールド値と `scopeField` が一致する辞書由来の行 → 一致が無ければ `scopeField` を持たない共通行」です。呼び出し元が `recordContext`（対象レコード自体）を渡さない場合は従来通りスコープを無視して全行から探索するため、既存の呼び出し元への後方互換があります。
 - `scopeField` は特定のフィールド名にベタ書きしない汎用の宣言なので、`Belonging` 以外のフィールドを軸にした辞書分岐にも流用できます。
@@ -361,6 +382,23 @@
 - `$IndexDef_<DbNorm>` が未宣言のDB/作品は、常に Work既定の `$IndexDef` にフォールバックします（既存作品は無変化）。
 - `resolveIndexDefForDb(ctx, dbName)` は `enrichRecords()` / `searchRecords()` / `normalizeRecordByTypeDef()` の `#Index` 正規化・整形すべてで共通に使われます。
 - UI側 `getWorkIndexField(workKey, globalMeta, dbName)` も同じ規則で `state.workTypeDef` からDB固有Indexを解決します。
+
+スカラー型の `$IndexDef` には、次の 2 つのキーを任意で書けます（2026-12-13 新設。UI の `collectIndexEntries()` だけが読みます）。
+
+- `$alt`（文字列または配列）: 主キーが空のレコードを、代替キーの値で識別します。一覧のリンクと直リンクの照合の両方に効きます。直リンクのキー名は主キーのままです（例: `Title_JP:<Term_JP の値>`）。
+- `$langPair`（文字列または配列）: ピルに対訳を `JP / EN` で併記します（EN 表示では `EN / JP`）。候補のうち最初に値があるキーを使います。識別値は変わりません。
+
+```jsonc
+// data/References/db_type.json（創作基本資料 DB）
+"$IndexDef_Reference": {
+  "hashTag": "Title_JP", "$type": "#String",
+  "$alt": ["Title", "Term_JP"],             // 言語なしの Title（UnibyteLive）や Term_*（FLI）の資料も識別できる
+  "$langPair": ["Title_EN", "Term_EN"],
+  "hashTag_JP": "資料名", "hashTag_EN": "Reference Title"
+}
+```
+
+field 側の `$alt`（`$DefType`）と別に Index へ書くのは、SW が References レイヤーの typedef を読まず、field 側の `$alt` の穴埋めがこの DB では起きないためです。
 
 #### 3.5.2 エイリアスIndex（複数Index、2026-07-13 新設）
 
@@ -526,6 +564,17 @@
 
 `DB_Image` は特定レコードに紐づかない、DB全体の代表画像（俯瞰画像・DBアイコン等）のファイル名を表す補助キーです。`works/{work}/db` 応答へそのまま含まれ、UI の DB 概要欄（`renderSelectionMeta()`）に表示されます。per-record画像フィールドのようなフォルダ推論（`extractImageFields`系）は行わず、画像ディレクトリ（`Images/DB_<DbName>/` または `Images/Ref_<RefName>/`、共通資料の疑似作品では `Works_ImagesDir` オーバーライド先）直下のファイル名として直接解決します。
 
+#### 会話シーン（`#Ref_Scene`、#51）
+
+複数のキャラクターが登場する会話の場面は、作品別 References の `#Ref_Scene`（`References/ref_Scene.json`）に 1 場面 1 レコードで置きます。キャラクターのレコードへ相手の台詞を書き写さず、場面を 1 か所にまとめて、登場人物それぞれのキャラシートから同じ場面へたどれるようにするためです。いまはナンバーテールズだけにあり、場面が入るまでは `DB_Hidden: true`（一覧にも直接アクセスにも出さない）と `AI_Optout: true` です。
+
+- 1 レコードの形: `SceneId`（作品内で一意。`$IndexDef_Scene` で直リンク `?c=NumberTales/Scene/SceneId:<id>` になる）、`Title_JP` / `Title_EN`、`Summary_JP` / `Summary_EN`（共有 References typedef の項目）、`Participants_DBLink`（`$Def_DBLinkRef[]`）、`Lines`（`$Def_SceneLine[]`）
+- `Participants_DBLink` の各参照は `_DB` が必須（場面は References レイヤーにあり、既定の DB が無いため）。`_Work` を省くと場面と同じ作品を指す。参照の非メタキー（`Num` など）がすべて一致したレコードを登場人物とみなす
+- `Lines[]` は `{ Speaker, value_JP, value_EN, about_JP, about_EN }`。`Speaker` は登場人物と同じ形の `$Def_DBLinkRef` で、`label_JP` / `label_EN` が台詞の接頭辞になる（`$display.role: "dialogueSpeaker"`、`keyedDialogueSummary`）
+- キャラシートは、詳細本体の描画後に、表示中のレコードが登場する公開場面を「登場する会話シーン」に並べる（`lib/section-renders/scene-backlinks.js`）。同じ作品の Scene DB だけを見る。Scene DB が非公開のあいだは取得もしない
+- 登場人物は参照先レコードが異なる 2 人以上を登録する。各発言には、登場人物を指す `Speaker` と日本語・英語どちらかの本文が必要。表示言語の本文がない行は収録済みの本文を表示する
+- 入力の整合（ID の重複、登場人物の一致、話し手が登場人物にいるか）は `tests/data.scenes.test.js` が確かめる
+
 `DB_Layer` が作品の物理ディレクトリ名（`Works_Dir` オーバーライド解決後）自身と一致する場合、SW/Workers/migrateの各実装はレイヤーセグメントをパスから畳み込みます（`docs/api-sw-spec.md` §5.5参照）。これは共通資料の疑似作品（`Works_Dir: "References"` + `DB_Layer: "References"`）のように、`DataBases/`のような追加サブフォルダを持たないフラットなレイアウトの作品を扱うための規則で、通常の作品（`DB_Layer`が`Works_<Name>`と一致することはない）には影響しません。
 
 ### 4.4 `StoryEra`
@@ -602,6 +651,9 @@ UI 側は厳密構造より `about_JP` / `about_EN` を優先して整形表示�
 - `$Def_AppearanceAttr` — `AttrLabel` + 規約駆動フィールド（`vdict_*` / `value_*` / `about_*`）を持つ属性行
 - `$Def_BaseArea` — `Area`（`#DictIndex` / `$dict: "Area"`）+ `BaseAreaAbout_JP/EN` を持つ活動地域エントリ（`$display.wrapper: "baseAreaSummary"`）
 - `$Def_Faction`（2026-07-29 新設）— `Faction`（`#DictIndex` / `$dict: "Faction"`）と、そこから参照解決する `FactionsBaseArea`（`$Def_BaseArea`）を持つ所属エントリ
+- `$Def_TermOrigin` — 辞書・資料の `Origin[]` とキャラの `NameOrigin[]` / `FormalNameOrigin[]` に使う命名由来。`OriginLang`（`#List_OriginLang` 参照）、`OriginTerm`（原綴り）、`OriginReading_JP`（片仮名読み）、`OriginNote_JP/EN` からなる。入力規則は `docs/localization-en-rules.md` §9。
+
+`$display.nameSupplement` は、名前のそばに添える由来欄を `origin`、現地文字欄を `native` で指定します。和英共通の型式には `shared: true` を指定します。陣営・クラスの宣言は一致した辞書行から補助表記を読み、クラスでは既存の `scopeField` を使います。キャラDBの補助フィールドは `$display.auto: false` で単独表示を抑え、`$enrich: false` で `_DBLink` 経由の穴埋めを抑えます。
 
 `AppearanceDetail.Attrs` の形状辞書（`$EnumDef_EarShapeType` / `$EnumDef_TailShapeType`）は作品別の `$VarsDef` に置かれています。SAR は猫・爬虫類系に加え、鼠・兎・馬の耳／尾と羊の耳を宣言しています。リウロンとカミツには User が宣言した鱗耳（`#EarShapeType_Reptile`）を使い、リウロンの「龍の角」の形状説明も保持します。長さ・垂れ方などの個体差は、耳属性の `about_JP/EN` や別の形状属性に残します。SCG は形状辞書を持たず、`#DesignAttr_Shape` の `value_JP` / `value_EN` で表現します。`vdict_*` を持つ属性行はその辞書ラベルを正式な表示値とするため、未定義コードと自由記述を併記しても自由記述へのフォールバックにはなりません。NTS 固有の `TailsUnit` は別の専用構造型です。
 
