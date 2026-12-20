@@ -1,0 +1,49 @@
+{
+  "$DefType": [
+    {
+      "hashTag": "Topic",
+      "$type": "#ListIndex",
+      "$dict": "MotifTopic",
+      "hashTag_JP": "対象",
+      "hashTag_EN": "Topic",
+      "$display": {
+        "role": "dialogueKey"
+      }
+    },
+    {
+      "hashTag": "TopicValue",
+      "$type": "#Number|#String|#Null",
+      "hashTag_JP": "対象の値",
+      "hashTag_EN": "Topic Value",
+      "$display": {
+        "role": "dialogueKeyValue"
+      }
+    },
+    {
+      "hashTag": "value_JP",
+      "$type": "#Dialogue|#Summary|#Null",
+      "hashTag_JP": "解説(和)"
+    },
+    {
+      "hashTag": "value_EN",
+      "$type": "#Dialogue|#Summary|#Null",
+      "hashTag_EN": "Commentary"
+    },
+    {
+      "hashTag": "about_JP",
+      "$type": "#String_JP|#Null",
+      "hashTag_JP": "補足(和)"
+    },
+    {
+      "hashTag": "about_EN",
+      "$type": "#String_EN|#Null",
+      "hashTag_EN": "Note"
+    }
+  ],
+  "$display": {
+    "wrapper": "keyedDialogueSummary",
+    "arrayLayout": "multiline"
+  },
+  "hashTag_JP": "モチーフ解説",
+  "hashTag_EN": "Motif Commentary"
+}

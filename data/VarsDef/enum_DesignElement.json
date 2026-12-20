@@ -1,0 +1,47 @@
+{
+  "#Element_Motif": {
+    "DesignElement": "Motif",
+    "DesignElement_JP": "モチーフ",
+    "DesignElement_EN": "Motif"
+  },
+  "#Element_Halo": {
+    "DesignElement": "Halo",
+    "DesignElement_JP": "ヘイロー",
+    "DesignElement_EN": "Halo"
+  },
+  "#Element_Wing": {
+    "DesignElement": "Wing",
+    "DesignElement_JP": "翼・翅",
+    "DesignElement_EN": "Wing"
+  },
+  "#Element_Emblem": {
+    "DesignElement": "Emblem",
+    "DesignElement_JP": "エムブレム/紋様",
+    "DesignElement_EN": "Emblem / Pattern"
+  },
+  "#Element_Tag": {
+    "DesignElement": "Tag",
+    "DesignElement_JP": "タグ/ラベル",
+    "DesignElement_EN": "Tag / Label"
+  },
+  "#Element_CostumeItem": {
+    "DesignElement": "CostumeItem",
+    "DesignElement_JP": "衣装アイテム",
+    "DesignElement_EN": "Costume Item"
+  },
+  "#Element_Ear": {
+    "DesignElement": "Ear",
+    "DesignElement_JP": "耳の形状",
+    "DesignElement_EN": "Ear Shape"
+  },
+  "#Element_Expression": {
+    "DesignElement": "Expression",
+    "DesignElement_JP": "表情・動作",
+    "DesignElement_EN": "Expression / Action"
+  },
+  "#Element_BodyType": {
+    "DesignElement": "BodyType",
+    "DesignElement_JP": "体型・容姿",
+    "DesignElement_EN": "Body Type / Appearance"
+  }
+}

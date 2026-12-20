@@ -17,13 +17,14 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readMetaSync } from '../pkg/nodejs/vars-def.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(REPO_ROOT, 'data');
 
 /** `$EnumDef_DesignBodyPart` に宣言された部位キー */
 const declared = new Set(Object.keys(
-    JSON.parse(fs.readFileSync(path.join(DATA, 'db_meta.json'), 'utf8'))
+    readMetaSync(path.join(DATA, 'db_meta.json'))
         .General.$VarsDef.$EnumDef_DesignBodyPart,
 ));
 

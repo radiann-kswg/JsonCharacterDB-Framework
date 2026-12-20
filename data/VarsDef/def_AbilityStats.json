@@ -1,0 +1,49 @@
+{
+  "$EnumLink_AbilityText": {
+    "#Rank1": {
+      "Rank": "Z",
+      "AbilityText": "過剰",
+      "AbilityText_EN": "Excessive"
+    },
+    "#Rank2adv": {
+      "Rank": "S+",
+      "AbilityText": "訓練済/強化済",
+      "AbilityText_EN": "Trained/Extended"
+    },
+    "#Rank2": {
+      "Rank": "S",
+      "AbilityText": "卓越",
+      "AbilityText_EN": "Excellent"
+    },
+    "#Rank3": {
+      "Rank": "A",
+      "AbilityText": "優秀",
+      "AbilityText_EN": "Very Good"
+    },
+    "#Rank4adv": {
+      "Rank": "B+",
+      "AbilityText": "標準",
+      "AbilityText_EN": "Standard"
+    },
+    "#Rank4": {
+      "Rank": "B",
+      "AbilityText": "普通",
+      "AbilityText_EN": "Average"
+    },
+    "#Rank5": {
+      "Rank": "C",
+      "AbilityText": "稚拙",
+      "AbilityText_EN": "Poor"
+    },
+    "#Rank6": {
+      "Rank": "D",
+      "AbilityText": "欠落",
+      "AbilityText_EN": "Missing"
+    },
+    "#Rank7": {
+      "Rank": "E",
+      "AbilityText": "障碍有",
+      "AbilityText_EN": "Obstructed"
+    }
+  }
+}

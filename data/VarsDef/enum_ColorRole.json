@@ -1,0 +1,22 @@
+{
+  "#ColorRole_Primary": {
+    "ColorRole": "Primary",
+    "ColorRole_JP": "主色",
+    "ColorRole_EN": "Primary"
+  },
+  "#ColorRole_Secondary": {
+    "ColorRole": "Secondary",
+    "ColorRole_JP": "副色",
+    "ColorRole_EN": "Secondary"
+  },
+  "#ColorRole_Accent": {
+    "ColorRole": "Accent",
+    "ColorRole_JP": "差し色",
+    "ColorRole_EN": "Accent"
+  },
+  "#ColorRole_Sub": {
+    "ColorRole": "Sub",
+    "ColorRole_JP": "補助色",
+    "ColorRole_EN": "Sub"
+  }
+}

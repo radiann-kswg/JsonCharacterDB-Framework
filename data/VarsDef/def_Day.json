@@ -1,0 +1,90 @@
+{
+  "$display": {
+    "wrapper": "daySummary",
+    "sectionWrapper": "daySection"
+  },
+  "$DefType": [
+    {
+      "hashTag": "Month",
+      "$type": "#ListIndex",
+      "hashTag_JP": "月",
+      "$display": {
+        "role": "month"
+      }
+    },
+    {
+      "hashTag": "DayOfMonth",
+      "$type": "#Number",
+      "hashTag_JP": "日",
+      "$display": {
+        "role": "dayOfMonth"
+      }
+    },
+    {
+      "hashTag": "DayAbout_JP",
+      "$type": "#String_JP|#Null",
+      "hashTag_JP": "この日付について",
+      "$display": {
+        "role": "annotation"
+      }
+    },
+    {
+      "hashTag": "DayAbout_EN",
+      "$type": "#String_EN|#Null",
+      "hashTag_EN": "Day Annotation",
+      "$display": {
+        "role": "annotationAlt"
+      }
+    }
+  ],
+  "#List_Month": [
+    {
+      "Month": 1,
+      "Month_EN": "Jan"
+    },
+    {
+      "Month": 2,
+      "Month_EN": "Feb"
+    },
+    {
+      "Month": 3,
+      "Month_EN": "Mar"
+    },
+    {
+      "Month": 4,
+      "Month_EN": "Apr"
+    },
+    {
+      "Month": 5,
+      "Month_EN": "May"
+    },
+    {
+      "Month": 6,
+      "Month_EN": "Jun"
+    },
+    {
+      "Month": 7,
+      "Month_EN": "Jul"
+    },
+    {
+      "Month": 8,
+      "Month_EN": "Aug"
+    },
+    {
+      "Month": 9,
+      "Month_EN": "Sep"
+    },
+    {
+      "Month": 10,
+      "Month_EN": "Oct"
+    },
+    {
+      "Month": 11,
+      "Month_EN": "Nov"
+    },
+    {
+      "Month": 12,
+      "Month_EN": "Dec"
+    }
+  ]
+}

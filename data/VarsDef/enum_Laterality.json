@@ -1,0 +1,52 @@
+{
+  "#Lat_Left": {
+    "Laterality": "Left",
+    "Laterality_JP": "左",
+    "Laterality_EN": "Left"
+  },
+  "#Lat_Right": {
+    "Laterality": "Right",
+    "Laterality_JP": "右",
+    "Laterality_EN": "Right"
+  },
+  "#Lat_Both": {
+    "Laterality": "Both",
+    "Laterality_JP": "左右両方",
+    "Laterality_EN": "Both"
+  },
+  "#Lat_Upper": {
+    "Laterality": "Upper",
+    "Laterality_JP": "上",
+    "Laterality_EN": "Upper"
+  },
+  "#Lat_Lower": {
+    "Laterality": "Lower",
+    "Laterality_JP": "下",
+    "Laterality_EN": "Lower"
+  },
+  "#Lat_Front": {
+    "Laterality": "Front",
+    "Laterality_JP": "前方",
+    "Laterality_EN": "Front"
+  },
+  "#Lat_Rear": {
+    "Laterality": "Rear",
+    "Laterality_JP": "後方",
+    "Laterality_EN": "Rear"
+  },
+  "#Lat_Around": {
+    "Laterality": "Around",
+    "Laterality_JP": "周囲",
+    "Laterality_EN": "Surrounding"
+  },
+  "#Lat_Center": {
+    "Laterality": "Center",
+    "Laterality_JP": "中央",
+    "Laterality_EN": "Center"
+  },
+  "#Lat_Periphery": {
+    "Laterality": "Periphery",
+    "Laterality_JP": "周辺",
+    "Laterality_EN": "Periphery"
+  }
+}

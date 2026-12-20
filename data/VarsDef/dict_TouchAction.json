@@ -1,0 +1,22 @@
+[
+  {
+    "TouchAction": "pat",
+    "TouchAction_JP": "なでる",
+    "TouchAction_EN": "Pat"
+  },
+  {
+    "TouchAction": "poke",
+    "TouchAction_JP": "つつく",
+    "TouchAction_EN": "Poke"
+  },
+  {
+    "TouchAction": "fluff",
+    "TouchAction_JP": "もふる",
+    "TouchAction_EN": "Fluff"
+  },
+  {
+    "TouchAction": "hug",
+    "TouchAction_JP": "抱っこ",
+    "TouchAction_EN": "Hug"
+  }
+]

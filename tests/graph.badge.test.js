@@ -15,6 +15,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { globSync } from 'glob';
+import { readMetaSync } from '../pkg/nodejs/vars-def.mjs';
 import {
 	normalizeDictCell,
 	getWorksCode,
@@ -268,7 +269,7 @@ function loadVarsDef(workDir) {
 		const abs = path.resolve(repoRoot, p);
 		if (!existsSync(abs)) continue;
 		let doc;
-		try { doc = JSON.parse(readFileSync(abs, 'utf-8')); } catch { continue; }
+		try { doc = p.endsWith('/db_meta.json') ? readMetaSync(abs) : JSON.parse(readFileSync(abs, 'utf-8')); } catch { continue; }
 		for (const src of [doc?.General?.$VarsDef, doc?.$VarsDef, doc?.General?.$VersDef, doc?.$VersDef]) {
 			if (!src || typeof src !== 'object') continue;
 			for (const [k, v] of Object.entries(src)) {

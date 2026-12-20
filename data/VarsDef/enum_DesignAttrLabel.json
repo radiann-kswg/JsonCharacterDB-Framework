@@ -1,0 +1,63 @@
+{
+  "#DesignAttr_Shape": {
+    "AttrLabel": "Shape",
+    "AttrLabel_JP": "形状",
+    "AttrLabel_EN": "Shape",
+    "$fields": ["vdict_TailShapeType", "value_JP", "value_EN"]
+  },
+  "#DesignAttr_Color": {
+    "AttrLabel": "Color",
+    "AttrLabel_JP": "色",
+    "AttrLabel_EN": "Color",
+    "$fields": ["value_Color", "value_JP", "value_EN"]
+  },
+  "#DesignAttr_Position": {
+    "AttrLabel": "Position",
+    "AttrLabel_JP": "位置",
+    "AttrLabel_EN": "Position",
+    "$fields": ["vdict_Laterality", "value_JP", "value_EN"]
+  },
+  "#DesignAttr_Notation": {
+    "AttrLabel": "Notation",
+    "AttrLabel_JP": "表記方式",
+    "AttrLabel_EN": "Notation",
+    "$fields": ["vdict_NotationType", "value_JP", "value_EN"]
+  },
+  "#DesignAttr_Count": {
+    "AttrLabel": "Count",
+    "AttrLabel_JP": "本数・個数",
+    "AttrLabel_EN": "Count",
+    "$fields": ["value_Num"]
+  },
+  "#DesignAttr_Material": {
+    "AttrLabel": "Material",
+    "AttrLabel_JP": "素材感",
+    "AttrLabel_EN": "Material",
+    "$fields": ["value_JP", "value_EN"]
+  },
+  "#DesignAttr_Overview": {
+    "AttrLabel": "Overview",
+    "AttrLabel_JP": "概要",
+    "AttrLabel_EN": "Overview",
+    "$fields": ["value_JP", "value_EN"]
+  },
+  "#DesignAttr_Ear": {
+    "AttrLabel": "Ear",
+    "AttrLabel_JP": "耳",
+    "AttrLabel_EN": "Ear",
+    "$fields": ["vdict_EarShapeType", "about_JP", "about_EN"]
+  },
+  "#DesignAttr_Branch": {
+    "AttrLabel": "Branch",
+    "AttrLabel_JP": "分岐配置",
+    "AttrLabel_EN": "Branch Layout",
+    "$fields": ["vdict_Laterality", "value_Num_1", "value_Num_2"],
+    "$multi": true
+  },
+  "#DesignAttr_Segment": {
+    "AttrLabel": "Segment",
+    "AttrLabel_JP": "節数",
+    "AttrLabel_EN": "Segment Count",
+    "$fields": ["value_Num"]
+  }
+}

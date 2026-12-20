@@ -1,0 +1,115 @@
+{
+  "#BodyPart_Head": {
+    "BodyPart": "Head",
+    "BodyPart_JP": "頭",
+    "BodyPart_EN": "Head",
+    "bilateral": false
+  },
+  "#BodyPart_Hair": {
+    "BodyPart": "Hair",
+    "BodyPart_JP": "髪",
+    "BodyPart_EN": "Hair",
+    "bilateral": false
+  },
+  "#BodyPart_Eye": {
+    "BodyPart": "Eye",
+    "BodyPart_JP": "目・瞳",
+    "BodyPart_EN": "Eye",
+    "bilateral": true
+  },
+  "#BodyPart_Ear": {
+    "BodyPart": "Ear",
+    "BodyPart_JP": "耳",
+    "BodyPart_EN": "Ear",
+    "bilateral": true
+  },
+  "#BodyPart_Cheek": {
+    "BodyPart": "Cheek",
+    "BodyPart_JP": "頬",
+    "BodyPart_EN": "Cheek",
+    "bilateral": true
+  },
+  "#BodyPart_Neck": {
+    "BodyPart": "Neck",
+    "BodyPart_JP": "首",
+    "BodyPart_EN": "Neck",
+    "bilateral": false
+  },
+  "#BodyPart_Shoulder": {
+    "BodyPart": "Shoulder",
+    "BodyPart_JP": "肩",
+    "BodyPart_EN": "Shoulder",
+    "bilateral": true
+  },
+  "#BodyPart_Arm": {
+    "BodyPart": "Arm",
+    "BodyPart_JP": "腕",
+    "BodyPart_EN": "Arm",
+    "bilateral": true
+  },
+  "#BodyPart_Hand": {
+    "BodyPart": "Hand",
+    "BodyPart_JP": "手",
+    "BodyPart_EN": "Hand",
+    "bilateral": true
+  },
+  "#BodyPart_Chest": {
+    "BodyPart": "Chest",
+    "BodyPart_JP": "胸",
+    "BodyPart_EN": "Chest",
+    "bilateral": false
+  },
+  "#BodyPart_Back": {
+    "BodyPart": "Back",
+    "BodyPart_JP": "背中",
+    "BodyPart_EN": "Back",
+    "bilateral": false
+  },
+  "#BodyPart_Waist": {
+    "BodyPart": "Waist",
+    "BodyPart_JP": "腰",
+    "BodyPart_EN": "Waist",
+    "bilateral": false
+  },
+  "#BodyPart_Leg": {
+    "BodyPart": "Leg",
+    "BodyPart_JP": "脚",
+    "BodyPart_EN": "Leg",
+    "bilateral": true
+  },
+  "#BodyPart_Foot": {
+    "BodyPart": "Foot",
+    "BodyPart_JP": "足",
+    "BodyPart_EN": "Foot",
+    "bilateral": true
+  },
+  "#BodyPart_Tail": {
+    "BodyPart": "Tail",
+    "BodyPart_JP": "尻尾",
+    "BodyPart_EN": "Tail",
+    "bilateral": false
+  },
+  "#BodyPart_Wing": {
+    "BodyPart": "Wing",
+    "BodyPart_JP": "翼",
+    "BodyPart_EN": "Wing",
+    "bilateral": true
+  },
+  "#BodyPart_Halo": {
+    "BodyPart": "Halo",
+    "BodyPart_JP": "ヘイロー",
+    "BodyPart_EN": "Halo"
+  },
+  "#BodyPart_Interchangeable": {
+    "BodyPart": "Interchangeable",
+    "BodyPart_JP": "付け替え可能",
+    "BodyPart_EN": "Interchangeable",
+    "bilateral": false
+  },
+  "#BodyPart_FaceMaking": {
+    "BodyPart": "FaceMaking",
+    "BodyPart_JP": "フェイスメイク",
+    "BodyPart_EN": "Face Makeup",
+    "bilateral": false
+  }
+}

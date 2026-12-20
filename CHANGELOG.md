@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Synced (2026-12-20) — 上流 `100BeautiesLab_CreationsDB` `fccf0f5` → `60ed2c5`
+
+- 上流 47 件を取り込み（ベンダーコミット `332aa12`）。目玉は上流 12-20 の「`$VarsDef` のフィールド別ファイル分割」で、SW（`lib/sw-common.js`・`pages/sw.js`）・キャラシート・各クライアント（`pkg/nodejs/vars-def.mjs` 新設・Python・C#）・R2 投入スクリプトが新しい定義ファイルを読む。ほかに会話シーンの逆引き（`lib/section-renders/scene-backlinks.js`）、用語の由来 wrapper（`lib/basic-renders/termOrigin.js`）、DB 一覧 API の存在確認の並列化（上流 #137/#140）。**61 ファイル 867 件 green**。
+- **中流のデータも新形式へ**: `data/db_meta.json` の `General.$VarsDef` 21 定義を `data/VarsDef/`（`def_` 9・`enum_` 9・`dict_` 3）へ分け、索引を `{ "varsDefFile": "…" }` に置き換えた。`readMetaSync()` で展開した結果が分割前と完全一致することを確認。`Works_Sample` 側のメタには `$VarsDef` が無いので変更なし。従来のインライン形式も引き続き読める。
+- **favicon は入れない（User 方針・12-18）**: 上流が `pages/characters.html` / `pages/relations.html` に足した Google S2 の `<link rel="icon">` を外した。`fonts.css` の読み込みと `api/index.html` のテーマ読み込みも従来どおり入れない（`asset-version` だけ上流に合わせた）。
+- **番号チップのコントラスト修正を中流のスタイルにも適用**: 上流と同じく `.chip.accent` の文字色を `white` → `var(--bg)` に（`pages/characters.sass` と `.css` を 1 行ずつ）。中流の `--accent`（#5fd6ff）でも白文字は読みにくかったため。
+- 取り込まない上流固有のもの: Works_NumberTales 前提の `tests/data.scenes-numbertales.test.js` を `exclude` に追加（データ非依存の `tests/data.scenes.test.js` は取り込む）。`tests/cloudflare-record-migration.test.js` は中流でも通るので取り込む。
+
 ### Synced (2026-12-07) — 上流 `100BeautiesLab_CreationsDB` `5f947a3` → `fccf0f5`
 
 - 上流 75 件のうち、DB 処理・UI の機能面を取り込み（コンフリクト 0）。**59 ファイル 854 件 green**。PR #31 の週次点検レポートに対応。

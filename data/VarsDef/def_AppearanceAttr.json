@@ -1,0 +1,10 @@
+{
+  "$DefType": [
+    {
+      "hashTag": "AttrLabel",
+      "$type": "#ListIndex|#Null",
+      "hashTag_JP": "属性ラベル",
+      "hashTag_EN": "Attribute Label"
+    }
+  ]
+}

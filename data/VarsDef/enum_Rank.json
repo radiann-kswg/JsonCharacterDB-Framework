@@ -1,0 +1,32 @@
+{
+  "#Rank0": {
+    "Rank": "ZZ"
+  },
+  "#Rank1": {
+    "Rank": "Z"
+  },
+  "#Rank2adv": {
+    "Rank": "S+"
+  },
+  "#Rank2": {
+    "Rank": "S"
+  },
+  "#Rank3": {
+    "Rank": "A"
+  },
+  "#Rank4adv": {
+    "Rank": "B+"
+  },
+  "#Rank4": {
+    "Rank": "B"
+  },
+  "#Rank5": {
+    "Rank": "C"
+  },
+  "#Rank6": {
+    "Rank": "D"
+  },
+  "#Rank7": {
+    "Rank": "E"
+  }
+}

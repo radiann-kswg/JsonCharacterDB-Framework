@@ -1,0 +1,88 @@
+[
+  {
+    "BustSize": "AA"
+  },
+  {
+    "BustSize": "A"
+  },
+  {
+    "BustSize": "B"
+  },
+  {
+    "BustSize": "C"
+  },
+  {
+    "BustSize": "D"
+  },
+  {
+    "BustSize": "E"
+  },
+  {
+    "BustSize": "F"
+  },
+  {
+    "BustSize": "G"
+  },
+  {
+    "BustSize": "H"
+  },
+  {
+    "BustSize": "I"
+  },
+  {
+    "BustSize": "J"
+  },
+  {
+    "BustSize": "K"
+  },
+  {
+    "BustSize": "L"
+  },
+  {
+    "BustSize": "M"
+  },
+  {
+    "BustSize": "N"
+  },
+  {
+    "BustSize": "O"
+  },
+  {
+    "BustSize": "P"
+  },
+  {
+    "BustSize": "Q"
+  },
+  {
+    "BustSize": "R"
+  },
+  {
+    "BustSize": "S"
+  },
+  {
+    "BustSize": "T"
+  },
+  {
+    "BustSize": "U"
+  },
+  {
+    "BustSize": "V"
+  },
+  {
+    "BustSize": "W"
+  },
+  {
+    "BustSize": "X"
+  },
+  {
+    "BustSize": "Y"
+  },
+  {
+    "BustSize": "Z"
+  },
+  {
+    "BustSize": "ZZ",
+    "BustSize_JP": "測量範囲外",
+    "BustSize_EN": "Out of Measurement Range"
+  }
+]

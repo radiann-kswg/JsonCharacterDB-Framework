@@ -163,7 +163,9 @@
 `DataFetcher.beginRequestScope()` / `endRequestScope()` で挟んで実行します。
 このスコープが有効な間、**メタ・型・辞書 JSON の取得と `HEAD` による存在確認は同一パスにつき 1 回へ合流**します。
 
-- **対象**: パス末尾が `db_meta.json` / `db_type.json` のもの、および `/Dictionaries/` 配下（`DataFetcher._isMemoizableJsonPath()`）
+`listWorkDBs()` は DB 間で存在確認を並列に行い、応答順にかかわらずメタの宣言順で返します。各 DB 内は `DB_File`、既定名の順に調べ、最初に見つかった時点で止めます。公開候補が 0 件なら従来のファイル名も並列で探し、従来の列挙順で返します。この場合も、読み取れたメタで `DB_Hidden: true` または `#Loc_*` として除外した名前は探査しません。
+
+- **対象**は `db_meta.json` / `db_type.json` と `/Dictionaries/` / `/VarsDef/` 配下です。作品のカタログと辞書展開済みのメタも、同じリクエスト内でルート別に再利用します。一覧や公開判定などカタログだけで足りる処理では `{ catalogOnly: true }` を渡し、辞書の取得を省きます。
 - **非対象**: レコード本体（`db_*.json` / `ref_*.json` / `trans_*.json`）。
   `CommonsProcessor.applyCommonsToRecords()` はレコードを **in-place で書き換える**（`rec[k] = v`）ため、
   レコード配列を共有すると 2 番目以降の利用者が `_Commons` 適用済みの配列を受け取り、別 DB 文脈の値が混ざります
@@ -185,6 +187,8 @@
 > 同時に `ReferenceResolver.resolveAllInAny()` は、木に `#` 始まりキー × 文字列値の参照が無ければ
 > 深いコピーをせずそのまま返します（実データに該当キーは 0 件。await 付きの全フィールド再帰が CPU の主要コストでした）。
 > この 2 点で bootstrap の SW 内 CPU は約 1.0 秒 → 0.4 秒（Node 計測 1046 → 543ms）。
+> #119 の再計測では、参照先付き `_Jump` のない木は一括でコピーし、フィールドごとの非同期処理を省く。
+> `*_DBLink` の候補・bilingual wrapper のパス・summary 用 wrapper の選択は、同じ DB のレコード間で使い回す。
 
 ### 2.2 リクエストを跨いだフェッチの束ねと stale-while-revalidate（`DataFetcher._fetchTextShared`）
 
@@ -265,7 +269,7 @@ UI と enrich/search は、可能な限りこの `db_type.json($DefType)` に追
 
 - 作品別 `db_meta.json` は未整備の作品が存在します
 - そのため SW は `db_meta.json` 欠損を 500 エラーにせず、追加価値の処理だけをスキップして継続します
-- `Area` / `Belonging` のような共通辞書は `db_meta.json` 本体ではなく `Dictionaries/db_*.json` に分離でき、`DataFetcher.readGlobalMeta()` / `readWorkMeta()` が `General.$VarsDef` へ runtime 合流します
+- `DataFetcher.readGlobalMeta()` / `readWorkMeta()` は `General.$VarsDef` の `varsDefFile` を各ルートの `VarsDef/` から読み、`Dictionaries/dict_*.json` などの行辞書も合流します。各ファイルを並行取得し、同じ `compatListKey` の行は宣言順に連結します。ファイル配置は [schema/meta §3.4](./schema-meta-processing.md#34-varsdef) を参照してください。
 - `Databases.#DB_<DbName>` に `"DB_Hidden": true` を置くと、そのDB全体が API から非公開になります（後述の 5.3 を参照）
 
 ---
@@ -474,7 +478,9 @@ DB全体の代表画像（`DB_Image`、§3.3/§5.2参照）も、この疑似作
   - `db_meta.json` に加えて `db_type.json($VarsDef)` 側の辞書も `General.$VarsDef` へ合成して返します
   - `db_type.json($DefType)` も併せて含みます（2026-07-01 修正）。フィールド名と `$dict` 名が異なる項目（例: `Belonging` フィールド → `Faction` 辞書）は、UI 側の辞書名解決（`findDictNameInSchema()`）が `$DefType` を必要とするため、これが欠けると当該フィールドが未翻訳のまま表示される不具合があった。
 
-特に enum/list 辞書は `db_meta.json` だけでなく `db_type.json($VarsDef)` にも分散し得るため、API/UI ともに両者の合成を前提にしています。
+enum/list 辞書は `db_meta.json` と `db_type.json($VarsDef)` の合成を前提にしています。Cloudflare では R2 投入時に `varsDefFile` の参照を展開し、従来のメタの形を維持します。
+
+SW の `GET /v1/layers/{References|Localization}/meta` は、選択した共通レイヤーの `db_meta.json` を辞書展開後の形で直接返します。両方に存在する `$EnumDef_Category` は混ぜません。対象外のレイヤーとメタ欠損は 404 です。
 
 ---
 

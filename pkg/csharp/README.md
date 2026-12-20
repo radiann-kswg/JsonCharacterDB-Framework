@@ -70,6 +70,9 @@ var db = new CreationsDBClient();
 //     Path.Combine(Application.dataPath, "Submodules/100BeautiesLab_CreationsDB")
 // );
 
+// VarsDef/ の定義はメタ取得時に展開される
+var rarity = (await db.GetMetaAsync())["General"]?["$VarsDef"]?["$EnumDef_Rarity"];
+
 // 作品一覧
 var works = await db.ListWorksAsync();
 foreach (var w in works)
