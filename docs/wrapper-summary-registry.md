@@ -45,7 +45,8 @@
 - `tailsUnitSummary` — `$Def_TailsUnit` 単体を一行サマリー（形状・本数・節数・方向句・分岐内訳）へ整形（`lib/section-renders/tailsUnit.js`）
 - `factionSummary` — `$Def_Faction`（`Belonging` 等の所属系フィールド）を「所属先（活動地域／地域補足）」の 1 行へ整形（`lib/basic-renders/faction.js`）。子要素のどれが辞書コードでどれを辞書行から参照解決するかは schema 宣言（`$display.role: "factionCode"` / `$dictRef`）だけで決まり、field 名依存の分岐を持たない。配列値は `$display.arrayLayout`（既定 `multiline`）に従って 1 要素 1 行で連結する。旧形式の生文字列（`["百花繚乱研究所"]`）は `$shorthand` 宣言により `{ Faction: ... }` と同じ経路で整形される
 - `baseAreaSummary` — `$Def_BaseArea`（`FromArea` 等の地域フィールド）を「地域（補足）」の 1 行へ整形（`lib/basic-renders/baseArea.js`）。2026-07-29 に `pages/characters.js` の `$Def_BaseArea` ハードコード分岐を置き換えたもの。旧分岐は補足を `about_JP` から読んでいたが、typedef 宣言どおり `BaseAreaAbout_JP` / `_EN` を読む（旧キーも後方互換で拾う）
-- `keyedDialogueSummary` — 「キー項目 ＋ 和英の台詞本文 ＋ 補足」を持つ配列要素を `キー：台詞（補足）` の 1 行へ整形（`lib/basic-renders/keyedDialogue.js`）。`ConversationPattern.TouchReactions`（`$Def_TouchReaction[]`）と `*specStats.MotifCommentaries`（`$Def_MotifCommentary[]`）が対象。どの子要素がキーかは `$display.role: "dialogueKey"` / `"dialogueKeyValue"` だけで決まり、field 名依存の分岐を持たない。キー項目を持たない要素（従来の `ConversationPattern.DialogueExamples`）は接頭辞なしで本文だけを返すため、既存フィールドの表示は変わらない。評価の子要素（`$display.role: "dialogueRank"`、`$EnumDef_Rank` の `{ Rank }`）を持つ要素は見出しを `キー［S］` / `Key [S]` にし、本文が空でも評価があれば見出しだけの行を出す（`{ Rank: { hideText } }` と `about_*` の `{ hideText }` は `#List_hideText` のラベルで出す）
+- `termOriginSummary` — `$Def_TermOrigin`（辞書行・資料行の `Origin` = 命名の由来言語）を「由来言語：原綴り（読み） — 補足」の 1 行へ整形（`lib/basic-renders/termOrigin.js`。2026-10-07 新設）。由来言語ラベルはグローバル `#List_OriginLang` を `#ListIndex` + `$dict` で引く。`OriginTerm`（原綴り）は言語非依存の値なので `formatDefObject()` の `_JP` / `_EN` 振り分けには載せず、wrapper 側で `言語：原綴り` の頭を組み立てる（EN 表示では読み仮名を付けない）。配列は `arrayLayout: multiline` で 1 言語 1 行
+- `keyedDialogueSummary` — 「キー項目 ＋ 和英の台詞本文 ＋ 補足」を持つ配列要素を `キー：台詞（補足）` の 1 行へ整形（`lib/basic-renders/keyedDialogue.js`）。`ConversationPattern.TouchReactions`（`$Def_TouchReaction[]`）と `*specStats.MotifCommentaries`（`$Def_MotifCommentary[]`）と会話シーンの `Lines`（`$Def_SceneLine[]`、#51）が対象。どの子要素がキーかは `$display.role: "dialogueKey"` / `"dialogueKeyValue"` だけで決まり（`dialogueKey` が無く `"dialogueSpeaker"`（`$Def_DBLinkRef`）がある要素は、話し手の `label_JP` / `label_EN`、無ければ参照キーの値を接頭辞にする）、field 名依存の分岐を持たない。キー項目を持たない要素（従来の `ConversationPattern.DialogueExamples`）は接頭辞なしで本文だけを返すため、既存フィールドの表示は変わらない。評価の子要素（`$display.role: "dialogueRank"`、`$EnumDef_Rank` の `{ Rank }`）を持つ要素は見出しを `キー［S］` / `Key [S]` にし、本文が空でも評価があれば見出しだけの行を出す（`{ Rank: { hideText } }` と `about_*` の `{ hideText }` は `#List_hideText` のラベルで出す）
 
 wrapper として登録しない built-in helper:
 
@@ -88,11 +89,15 @@ wrapper として登録しない built-in helper:
 
 現在の割り当て:
 
+以下の `db_meta.json` の `$VarsDef` は展開後の値を指します。構造型を編集するときは `varsDefFile` が参照する `VarsDef/def_*.json` を開きます。[配置と命名](./schema-meta-processing.md#34-varsdef)
+
 - `$VarsDef.$Def_Day.$display.wrapper = daySummary`
 - `$VarsDef.$Def_Faction.$display = { wrapper: "factionSummary", arrayLayout: "multiline" }`（`data/db_meta.json`）。`$DefType.Belonging.$type = "$Def_Faction[]"`（`data/db_type.json`）。`$Def_Faction` は所属 (`Belonging`) 専用ではなく、「陣営辞書 (`#Dict_Faction`) を引く構造化フィールド」全般で再利用する想定の宣言
 - `$VarsDef.$Def_BaseArea.$display.wrapper = baseAreaSummary`（`data/db_meta.json`）。`$DefType.FromArea.$type = "$Def_BaseArea"`（`data/db_type.json`）。`$Def_Faction.FactionsBaseArea` のように他の `$Def_*` の子要素としても使う
+- `$VarsDef.$Def_TermOrigin.$display = { wrapper: "termOriginSummary", arrayLayout: "multiline" }`（`data/db_meta.json`）。`$DefType.Origin.$type = "$Def_TermOrigin[]|#Null"`（`data/Localization/db_type.json` / `data/References/db_type.json`。どちらも `$display.section: "basic"`、Localization は `$DetailLayout.basicFields` にも列挙）。子要素 `OriginLang` は `$dict: "OriginLang"` でグローバル `#List_OriginLang` を引く
 - `$VarsDef.$Def_TouchReaction.$display = { wrapper: "keyedDialogueSummary", arrayLayout: "multiline" }`（`data/db_meta.json`）。`$DefType.ConversationPattern.$type[].TouchReactions.$type = "$Def_TouchReaction[]|#Null"`（`data/db_type.json`）。キーの `Action` は `$dict: "TouchAction"`（辞書 `#List_TouchAction` はグローバル `data/db_meta.json`。行為の語彙は作品共通）
 - `$VarsDef.$Def_MotifCommentary.$display = { wrapper: "keyedDialogueSummary", arrayLayout: "multiline" }`（`data/db_meta.json`）。作品別 `*specStats` の子として宣言する（NumberTales は `$DefType.NumerospecStats.$type[].MotifCommentaries`）。キーの `Topic` は `$dict: "MotifTopic"` で、辞書 `#List_MotifTopic` は**作品別** `db_meta.json` に置く（数秘 / タロット / 十二支で語彙が異なるため）。`TopicValue`（`$display.role: "dialogueKeyValue"`）がラベルへ連結され `ライフパス3` / `Life Path 3` になる。`TopicRank`（`$EnumDef_Rank,$EnumLink|#Null`、`$display.role: "dialogueRank"`）は吉凶などの評価で、`ライフパス3［S］` のように付く。評価だけの要素（本文が空）はロールプレイプロンプトでは「本文の入っていない枠」として載らない
+- `$VarsDef.$Def_SceneLine.$display = { wrapper: "keyedDialogueSummary", arrayLayout: "multiline" }`（`data/db_meta.json`）。作品別 References の `Lines`（`$Def_SceneLine[]|#Null`、`$display.section: "profile"`）で使う。トップレベルの項目なので、キャラシートは `toDisplayNode()` でも同じ整形を通して 1 行ずつ出す
 - `$MetaType.$Def_StoryEra.$display.wrapper = eraSummary`
 - `$MetaType.$Def_StoryEraCatalog.$display.wrapper = storyEraSummary`
 - `$DefType.AppearanceDetail.$display.sectionWrapper = appearanceDetailSection`（`data/db_type.json` — `$Def_AppearanceDetail[]|#Null` 型 / `searchable: false`）

@@ -59,6 +59,8 @@ node pkg/cloudflare/scripts/migrate.mjs
 #   --d1-only   D1 投入のみ
 ```
 
+R2 への投入前に、`pkg/nodejs/vars-def.mjs` が各 `db_meta.json` の `General.$VarsDef` にある `varsDefFile` を検証します。参照先が欠けていれば投入前に停止します。`--dry-run --r2-only` でも検証できます。実行時は `.cache/migrate/data/` に展開済みメタを作り、従来の R2 キーにアップロードします。元の JSON は書き換えません。
+
 ### 4. Worker デプロイ
 
 ```sh

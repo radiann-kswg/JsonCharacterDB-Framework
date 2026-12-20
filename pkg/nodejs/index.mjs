@@ -30,6 +30,7 @@
 import { readFile, access } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveVarsDefFiles } from './vars-def.mjs';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 定数
@@ -709,21 +710,26 @@ export class CreationsDBClient {
   }
 
   /**
-   * 作品メタ（辞書合流済み）を読み込む。メタ欠損時は null を返す。
-   * @param {string} workKey
+   * DB の探索と _Commons に必要なカタログを読む。表示辞書は getWorkMeta でのみ合流する。
+   * @param {string} workDir
    * @returns {Promise<Object|null>}
    * @private
    */
-  async _readWorkMeta(workKey) {
-    const workDir = await this._resolveWorkDir(workKey);
-    let meta;
+  async _readWorkCatalog(workDir) {
     try {
-      meta = await fetchWorkBaseMeta(this.repoRoot, workDir);
+      return await fetchWorkBaseMeta(this.repoRoot, workDir);
     } catch {
       return null; // メタは追加価値レイヤー。欠損時も DB 取得は継続させる
     }
-    const { vars, meta: dictMeta } = await readDictionaryBundle(this.repoRoot, `/data/${workDir}/Dictionaries`);
-    return mergeMetaWithVars(meta, vars, dictMeta);
+  }
+
+  /** フィールド別定義を復元してから従来の行辞書を合流する。 */
+  async _readMetaDictionaries(meta, basePath) {
+    const [resolved, bundle] = await Promise.all([
+      resolveVarsDefFiles(meta, resolvePath(this.repoRoot, basePath)),
+      readDictionaryBundle(this.repoRoot, `${basePath}/Dictionaries`)
+    ]);
+    return mergeMetaWithVars(resolved, bundle.vars, bundle.meta);
   }
 
   /**
@@ -738,7 +744,8 @@ export class CreationsDBClient {
     if (!isSafeToken(norm)) throw new TypeError(`Invalid dbName: ${dbName}`);
     const key = capitalize(norm);
 
-    const workMeta = await this._readWorkMeta(workKey);
+    const workDir = await this._resolveWorkDir(workKey);
+    const workMeta = await this._readWorkCatalog(workDir);
     const { metaKey, entry: dbEntry } = findMetaDbEntry(workMeta?.Databases, key);
 
     // DB_Hidden: true の DB は一覧だけでなく直接アクセスからも遮断する
@@ -746,7 +753,6 @@ export class CreationsDBClient {
       throw new CreationsDBNotFoundError(`DB not found: ${workKey}/${dbName}`);
     }
 
-    const workDir = await this._resolveWorkDir(workKey);
     const layer = resolveDbLayer(dbEntry);
     const base = buildDbBasePath(workDir, layer);
     const configuredFile = resolveDbFile(dbEntry);
@@ -782,8 +788,7 @@ export class CreationsDBClient {
    */
   async getMeta() {
     const meta = await fetchJSON(this.repoRoot, '/data/db_meta.json');
-    const { vars, meta: dictMeta } = await readDictionaryBundle(this.repoRoot, '/data/Dictionaries');
-    return mergeMetaWithVars(meta, vars, dictMeta);
+    return this._readMetaDictionaries(meta, '/data');
   }
 
   /**
@@ -791,7 +796,7 @@ export class CreationsDBClient {
    * @returns {Promise<Array<{ key: string, Title_JP: string, Title_EN: string, Works_Summary_JP: string, Works_Summary_EN: string, Works_Shared: boolean, OldTitles: Array, Works_OfficialLinks: Array }>>}
    */
   async listWorks() {
-    const globalMeta = await this.getMeta();
+    const globalMeta = await fetchJSON(this.repoRoot, '/data/db_meta.json');
     return Object.entries(globalMeta.CreationWorks ?? {})
       .filter(([, info]) => this.includeHidden || info?.Works_Hidden !== true)
       .map(([key, info]) => ({
@@ -816,9 +821,10 @@ export class CreationsDBClient {
    */
   async getWorkMeta(workId) {
     const key = await this._requireVisibleWork(workId);
-    const meta = await this._readWorkMeta(key);
+    const workDir = await this._resolveWorkDir(key);
+    const meta = await this._readWorkCatalog(workDir);
     if (!meta) throw new CreationsDBNotFoundError(`Work meta not found: ${workId}`);
-    return meta;
+    return this._readMetaDictionaries(meta, `/data/${workDir}`);
   }
 
   /**
@@ -840,7 +846,7 @@ export class CreationsDBClient {
   async listDBs(workId) {
     const key = await this._requireVisibleWork(workId);
     const workDir = await this._resolveWorkDir(key);
-    const workMeta = await this._readWorkMeta(key);
+    const workMeta = await this._readWorkCatalog(workDir);
     const exist = [];
 
     if (isObject(workMeta?.Databases)) {

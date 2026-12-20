@@ -191,7 +191,7 @@ npm run dict:export-enums:prune
 
 ### 4.3 enum/list の「表示名辞書（JP/EN）」
 
-`$VarsDef` に enum/list の辞書を定義し、UI が raw 値（英語コード等）から日本語表示名へ解決できるようにします。
+`General.$VarsDef` に辞書を登録し、UI が英語コード等から日本語表示名へ解決できるようにします。既存の辞書は `varsDefFile` が指す JSON を編集します。追加時は各ルートの `VarsDef/` に本体を置き、メタにはファイル名だけを宣言します。作品の `VarsDef/` は `DataBases/` と同じ階層です。[命名と配置](./schema-meta-processing.md#34-varsdef) を参照してください。
 
 - enum（例: `GenderType`）: `General.$VarsDef.$EnumDef_GenderType`
 - list（例: `RaceType`）: `General.$VarsDef.#List_RaceType`
@@ -338,6 +338,6 @@ python -m http.server 5500
 
 - データ更新だけで完結するか（UI/SW 変更が必要か）
 - `db_*.json` と `db_type.json` の整合が取れている
-- enum/list 辞書が必要なら `db_meta.json($VarsDef)` を更新している
+- enum/list 辞書が必要なら `db_meta.json(General.$VarsDef)` の宣言と `VarsDef/` の実ファイルが対応している
 - `npm test` が通っている
 - 重要な仕様変更の場合は `CHANGELOG.md` を更新している

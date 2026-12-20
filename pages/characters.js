@@ -49,21 +49,23 @@ import {
 import '../lib/wrapper-common.js?v=2026.12.03.4';
 import '../lib/section-wrapper-common.js';
 import '../lib/basic-renders/calling-common.js';
-import '../lib/basic-renders/type-common.js';
+import '../lib/basic-renders/type-common.js?v=2026.12.09.3';
 import '../lib/basic-renders/def-object-common.js';
-import '../lib/basic-renders/faction.js';
+import '../lib/basic-renders/faction.js?v=2026.12.09.3';
 import '../lib/basic-renders/baseArea.js';
-import '../lib/basic-renders/keyedDialogue.js';
+import '../lib/basic-renders/termOrigin.js?v=2026.12.09.3';
+import '../lib/basic-renders/keyedDialogue.js?v=2026.12.11.1';
 import '../lib/section-renders/appearanceDetail.js';
 import '../lib/section-renders/colorPalette.js';
 import '../lib/section-renders/thisMasters.js';
+import '../lib/section-renders/scene-backlinks.js';
 import '../lib/section-renders/specStatsHelpers.js';
 import '../lib/section-renders/abilityStats.js';
 import '../lib/section-renders/streamingActivity.js';
 import '../lib/section-renders/specStats.js';
 import '../lib/section-renders/arcanumSpec.js';
 import '../lib/section-renders/relation.js';
-import '../lib/section-renders/dblink.js';
+import '../lib/section-renders/dblink.js?v=2026.12.13.1';
 // 下の 2 本は本 PR で公開 API が増えた（resolveDBCrossLinkPathAll / AI 生成バッジの helper）。
 // characters.html の asset-version と同じ値をクエリに付け、古いモジュールのキャッシュと組み合わさらないようにする。
 import '../lib/section-renders/dbcrosslinkpath.js?v=2026.12.03.3';
@@ -234,6 +236,10 @@ export function __collectIndexEntriesForTest(source, indexDef, metaForLookup = n
 	return collectIndexEntries(source, indexDef, metaForLookup, globalDefType, options);
 }
 
+export function __mergeWorkAndLayerTypeDefForTest(workTypeDef, layeredTypeDef) {
+	return mergeWorkAndLayerTypeDef(workTypeDef, layeredTypeDef);
+}
+
 export function __buildIndexIdentifierForTest(entries, rootKey = '') {
 	return buildIndexIdentifier(entries, rootKey);
 }
@@ -344,31 +350,24 @@ function mapDbNameToImageDir(dbName, layer = '') {
 	return `DB_${rawName}`;
 }
 
+function getRecordTitleKey(rec, secondary = false) {
+	const english = ['Name_EN', 'FormalName_EN', 'Title_EN', 'Term_EN'];
+	// 言語なしの `Title`（References の和英共通項目。和名が入る）は JP 側の最後に置く
+	const japanese = ['Name_JP', 'FormalName_JP', 'ModelName_JP', 'Title_JP', 'Term_JP', 'Title'];
+	const en = getCurrentPageLanguage() === 'en';
+	const order = secondary
+		? (en ? ['Name_JP', 'FormalName_JP', 'Term_JP', 'Title_JP', 'Title', 'Name_EN', 'FormalName_EN', 'Term_EN', 'Title_EN', 'ModelNumber']
+			: ['Name_EN', 'FormalName_EN', 'Term_EN', 'Title_EN', 'ModelNumber'])
+		: (en ? [...english, ...japanese] : [...japanese, ...english]);
+	return order.find(key => typeof rec?.[key] === 'string' && rec[key].trim());
+}
+
 function getRecordPrimaryTitle(rec) {
-	if (!rec || typeof rec !== 'object') return '(No Name)';
-	const lang = getCurrentPageLanguage();
-	const primaryOrder = lang === 'en'
-		? [
-			rec.Name_EN, rec.FormalName_EN, rec.Title_EN, rec.Term_EN,
-			rec.Name_JP, rec.FormalName_JP, rec.ModelName_JP, rec.Title_JP, rec.Term_JP
-		]
-		: [
-			rec.Name_JP, rec.FormalName_JP, rec.ModelName_JP, rec.Title_JP, rec.Term_JP,
-			rec.Name_EN, rec.FormalName_EN, rec.Title_EN, rec.Term_EN
-		];
-	const base = primaryOrder.find((value) => typeof value === 'string' && value.trim());
-	return String(base || '(No Name)').trim();
+	return rec?.[getRecordTitleKey(rec)]?.trim() || '(No Name)';
 }
 
 function getRecordSecondaryTitle(rec) {
-	if (!rec || typeof rec !== 'object') return '';
-	const lang = getCurrentPageLanguage();
-	const order = lang === 'en'
-		? [rec.Name_JP, rec.FormalName_JP, rec.Term_JP, rec.Title_JP, rec.Name_EN, rec.FormalName_EN, rec.Term_EN, rec.Title_EN, rec.ModelNumber]
-		: [rec.Name_EN, rec.FormalName_EN, rec.Term_EN, rec.Title_EN, rec.ModelNumber];
-	const sub = order
-		.find((value) => typeof value === 'string' && value.trim());
-	return String(sub || '').trim();
+	return rec?.[getRecordTitleKey(rec, true)]?.trim() || '';
 }
 
 async function fetchSharedLayerTypeDef(layerName) {
@@ -398,7 +397,7 @@ async function fetchSharedLayerMeta(layerName) {
 		return sharedLayerMetaCache.get(layer) || {};
 	}
 
-	const u = new URL(`../data/${encodeURIComponent(layer)}/db_meta.json`, location.href);
+	const u = new URL(api(`v1/layers/${encodeURIComponent(layer)}/meta`));
 	try {
 		const res = await fetchJSON(u.toString());
 		const meta = (res && typeof res === 'object') ? res : {};
@@ -471,6 +470,20 @@ function mergeTypeDefSources(primaryTypeDef, secondaryTypeDef) {
 			? { $VarsDef: { ...secondaryVars, ...primaryVars } }
 			: {})
 	};
+}
+
+/**
+ * 作品 DataBases の typedef に DB レイヤー（References 等）の typedef を重ねる
+ * - 基本は作品側優先（`mergeTypeDefSources`）だが、`$IndexDef` だけはレイヤー側を採る。
+ *   作品の `$IndexDef`（Num 等）が残ると、References の DB（Term_JP）がカードのリンクも直リンクも解決できない
+ * @param {Object} workTypeDef - 作品 DataBases の typedef
+ * @param {Object} layeredTypeDef - 作品レイヤー + 共有レイヤーを合成した typedef
+ * @returns {Object}
+ */
+function mergeWorkAndLayerTypeDef(workTypeDef, layeredTypeDef) {
+	const merged = mergeTypeDefSources(workTypeDef, layeredTypeDef);
+	if (layeredTypeDef?.$IndexDef) merged.$IndexDef = layeredTypeDef.$IndexDef;
+	return merged;
 }
 
 function inferImageFolderHint(fieldName) {
@@ -1231,6 +1244,8 @@ async function fetchGlobalDefType() {
 	const isValid = (obj) => {
 		const vars = obj?.General?.$VarsDef;
 		if (!vars || typeof vars !== 'object' || Array.isArray(vars)) return false;
+		// 更新前の SW がフィールド別辞書を未展開のまま返した場合も復旧対象にする。
+		if (Object.values(vars).some(value => value?.varsDefFile)) return false;
 
 		// NOTE: 判定はスキーマ形状ベースで行う（特定フィールド名に依存させない）。
 		// - 「$EnumDef_ / #List_ が1つでもあればOK」だと、別のメタ（作品別 meta の #List_* だけ 等）を
@@ -1302,122 +1317,16 @@ async function fetchGlobalDefType() {
 		return res;
 	};
 
-	/**
-	 * 直 fetch 用の JSON ローダー
-	 * @param {string} relPath
-	 * @returns {Promise<Object>}
-	 */
-	const fetchDirectJson = async (relPath) => {
-		const directUrl = new URL(relPath, location.href).toString();
-		const res = await fetch(directUrl, {
-			headers: { 'Accept': 'application/json' },
-			cache: 'no-store'
-		});
-		if (!res.ok) throw new Error(`${res.status} ${res.statusText} ${directUrl}`);
-		return res.json();
-	};
-
-	/**
-	 * Dictionary ディレクトリを直 fetch し、`$VarsDef` 互換の辞書定義へ変換する
-	 * @param {string} baseRelPath
-	 * @returns {Promise<{meta: Object, vars: Object}>}
-	 */
-	const fetchDirectDictionaryBundle = async (baseRelPath) => {
-		try {
-			const [dictMeta, dictType] = await Promise.all([
-				fetchDirectJson(`${baseRelPath}/db_meta.json`),
-				fetchDirectJson(`${baseRelPath}/db_type.json`).catch(() => ({}))
-			]);
-
-			const catalogs = (dictMeta?.Dictionaries && typeof dictMeta.Dictionaries === 'object' && !Array.isArray(dictMeta.Dictionaries))
-				? dictMeta.Dictionaries
-				: {};
-			const typeVars = (dictType?.$VarsDef && typeof dictType.$VarsDef === 'object' && !Array.isArray(dictType.$VarsDef))
-				? dictType.$VarsDef
-				: {};
-			const vars = { ...typeVars };
-
-			for (const [rawDictKey, info] of Object.entries(catalogs)) {
-				if (!info || typeof info !== 'object' || Array.isArray(info)) continue;
-
-				const dictName = String(rawDictKey || '').replace(/^#Dict_/, '').trim();
-				const keyField = typeof info.keyField === 'string' ? info.keyField.trim() : '';
-				const derivedName = dictName || keyField;
-				if (!derivedName) continue;
-
-				const dictKey = String(rawDictKey || '').startsWith('#Dict_')
-					? String(rawDictKey).trim()
-					: `#Dict_${derivedName}`;
-				const compatListKey = typeof info.compatListKey === 'string' && info.compatListKey.trim()
-					? info.compatListKey.trim()
-					: `#List_${derivedName}`;
-				// dictFile 宣言（例: #Dict_DesignedBy → sec_DesignedBy.json）を尊重する。
-				// 既定名（dict_<辞書名>.json）を決め打ちすると、別名ファイルの辞書が 404 になる。
-				const fileName = typeof info.dictFile === 'string' && info.dictFile.trim()
-					? info.dictFile.trim()
-					: `dict_${derivedName}.json`;
-
-				// scopeField（例: { "Belonging": "シンフォニー.XVI" }）は辞書ファイル1本まるごとに
-				// 適用される条件のため、行ごとに手書きせず読み込み時に全行へ合成する（行側の値があれば行を優先）
-				const scopeCondition = (info.scopeField && typeof info.scopeField === 'object' && !Array.isArray(info.scopeField))
-					? info.scopeField
-					: null;
-				const applyScope = (row) => (row && typeof row === 'object')
-					? (scopeCondition ? { ...scopeCondition, ...row } : row)
-					: row;
-
-				try {
-					const rawRows = await fetchDirectJson(`${baseRelPath}/${fileName}`);
-					if (!Array.isArray(rawRows)) continue;
-					const rows = rawRows.map(applyScope);
-					vars[dictKey] = rows;
-					if (compatListKey) {
-						// 同じ compatListKey（例: #List_Class）を持つ辞書が複数ある場合は上書きせず連結する
-						if (!vars[compatListKey]) vars[compatListKey] = [];
-						if (Array.isArray(vars[compatListKey])) vars[compatListKey].push(...rawRows.map(applyScope));
-					}
-				} catch (_) {
-					// 辞書ファイル1本の欠損で他の辞書まで巻き添えにしない（lib/sw-common.js の readDictionaryBundle と同じ耐性）
-					continue;
-				}
-			}
-
-			return { meta: dictMeta, vars };
-		} catch {
-			return { meta: {}, vars: {} };
-		}
-	};
-
-	/**
-	 * API経由の辞書取得が壊れている場合の最終フォールバック:
-	 * pages/characters.html から見て ../data/db_meta.json / ../data/db_type.json を「直 fetch」する。
-	 * - SW/広告ブロッカー/キャッシュの揺れで /pages/v1/deftype/global が期待形でないケースの救済
-	 * - cache:'no-store' で古い辞書を掴みにくくする
-	 */
+	/** 古い SW やキャッシュの応答が不完全なときも通常と同じ辞書合成を使う。 */
 	const fetchDirectDbMeta = async () => {
 		try {
-			const [metaJson, typeJson, dictBundle] = await Promise.all([
-				fetchDirectJson('../data/db_meta.json'),
-				fetchDirectJson('../data/db_type.json'),
-				fetchDirectDictionaryBundle('../data/Dictionaries')
-			]);
-			const metaBase = unwrap(metaJson);
-			const mergedMeta = {
-				...metaBase,
-				...(dictBundle?.meta?.Dictionaries ? { Dictionaries: { ...(metaBase?.Dictionaries || {}), ...dictBundle.meta.Dictionaries } } : {})
-			};
-			const mergedType = {
-				...(typeJson && typeof typeJson === 'object' ? typeJson : {}),
-				$VarsDef: {
-					...((typeJson?.$VarsDef && typeof typeJson.$VarsDef === 'object' && !Array.isArray(typeJson.$VarsDef)) ? typeJson.$VarsDef : {}),
-					...((dictBundle?.vars && typeof dictBundle.vars === 'object' && !Array.isArray(dictBundle.vars)) ? dictBundle.vars : {})
-				}
-			};
-			const merged = mergeMetaAndTypeVars(mergedMeta, mergedType);
-			if (isValid(merged)) {
-				console.warn('🛟 fetchGlobalDefType: recovered via direct /data/db_meta.json + /data/db_type.json fetch');
-				return merged;
-			}
+			const version = window.__CHARACTERS_ASSET_VERSION__ || '';
+			await import(`../lib/sw-common.js?v=${encodeURIComponent(version)}`);
+			const scope = new URL('.', location.href).pathname.replace(/\/$/, '');
+			const fetcher = window.createMetaFetcher(scope);
+			const [meta, type] = await Promise.all([fetcher.readGlobalMeta(), fetcher.readGlobalType()]);
+			const merged = mergeMetaAndTypeVars(meta, type);
+			if (isValid(merged)) return merged;
 		} catch (e) {
 			console.warn('⚠️ fetchGlobalDefType: direct dictionary fetch failed:', e?.message || e);
 		}
@@ -2115,16 +2024,30 @@ function collectIndexEntries(source, indexDef, metaForLookup = null, globalDefTy
 		return sortEntries([...entries, ...collectAliasEntries()]);
 	}
 
+	const isBlank = (v) => v === null || v === undefined || v === '';
+	// `$alt`（例: Term_JP）: 主キーが空のレコードは代替キーで識別する。SW は References レイヤーの
+	// field `$alt` を穴埋めしないため、Index 側で宣言して一覧・直リンク照合の両方に効かせる
+	const firstFilled = (keys) => keys.map((k) => source?.[k]).find((v) => !isBlank(v));
+	const toKeys = (raw) => (Array.isArray(raw) ? raw : [raw]).filter((k) => typeof k === 'string' && k.trim()).map((k) => k.trim());
+	const ownValue = firstFilled([rootKey, ...toKeys(indexDef.$alt)]);
 	const rawValue = context === 'value'
-		? (source?.[rootKey] === null || source?.[rootKey] === undefined || source?.[rootKey] === '' ? source : source?.[rootKey])
-		: (source?.[rootKey] === null || source?.[rootKey] === undefined || source?.[rootKey] === '' ? source?.Num : source?.[rootKey]);
-	const formatted = formatValueForDisplay(rawValue, {}, metaForLookup, globalDefType, {
+		? (isBlank(ownValue) ? source : ownValue)
+		: (isBlank(ownValue) ? source?.Num : ownValue);
+	const formatIndexValue = (fieldKey) => String(formatValueForDisplay(rawValue, {}, metaForLookup, globalDefType, {
 		schemaType: rootType,
-		fieldKey: rootKey
-	});
-	const text = String(formatted ?? '').trim();
+		fieldKey
+	}) ?? '').trim();
 	const rawIndexValue = (rawValue === null || rawValue === undefined) ? '' : String(rawValue).trim();
+	let text = formatIndexValue(rootKey);
+	// エイリアス Index（例: Drc_Alt）は自前の辞書を持たず、主 Index の `$dict`（Directions）を継ぐ。
+	// 自キーで引けず生値のままなら、継いだ辞書名で 1 回だけ引き直す
+	const dictName = typeof indexDef.$dict === 'string' ? indexDef.$dict.trim() : '';
+	if (dictName && dictName !== rootKey && text === rawIndexValue) text = formatIndexValue(dictName);
 	if (!text || !rawIndexValue) return sortEntries(collectAliasEntries());
+	// `$langPair`（例: ["Title_EN", "Term_EN"]）を宣言した Index は、ピルに最初に値のある対訳を併記する。
+	// 識別値（value）は主キーのまま
+	const pairText = context === 'record' ? String(firstFilled(toKeys(indexDef.$langPair)) ?? '').trim() : '';
+	if (pairText && pairText !== text) text = getCurrentPageLanguage() === 'en' ? `${pairText} / ${text}` : `${text} / ${pairText}`;
 
 	const label = getIndexLabel(indexDef) || '';
 	return sortEntries([{
@@ -2269,7 +2192,8 @@ function getIndexIdentifierFromRecord(rec, indexDef, records = null) {
 		return identifier || linkEntries[0] || entries[0] || null;
 	}
 
-	if (hasRecords) {
+	// 単一キーでは一意判定をしても返す識別子は変わらない。一覧の各行から全件を再走査しない。
+	if (hasRecords && (linkEntries.length > 1 || solidEntries.length > 1)) {
 		for (const entry of linkEntries) {
 			if (identifiesOnlyThisRecord(entry)) return entry;
 		}
@@ -3308,9 +3232,9 @@ function findDictScopeCondition(dictionariesCatalog, listKeyCandidates) {
  * @param {Object|null} recordContext - 同一レコードの他フィールド値（scopeField による辞書行の絞り込みに使う。省略時は従来通りスコープ無視）
  * @returns {{ jp?: string, en?: string, raw?: string } | null}
  */
-function resolveVarsDefLabelPack(fieldName, rawValue, globalDefType = null, metaForLookup = null, fieldKey = null, recordContext = null) {
+function resolveVarsDefLabelPack(fieldName, rawValue, globalDefType = null, metaForLookup = null, fieldKey = null, recordContext = null, includeRow = false) {
 	// 実体は lib/basic-renders/type-common.js（globalThis.TypeResolver）へ移設済み
-	return globalThis.TypeResolver.resolveVarsDefLabelPack(fieldName, rawValue, globalDefType, metaForLookup, fieldKey, recordContext);
+	return globalThis.TypeResolver.resolveVarsDefLabelPack(fieldName, rawValue, globalDefType, metaForLookup, fieldKey, recordContext, includeRow);
 }
 
 /**
@@ -3946,24 +3870,20 @@ function formatValueForDisplay(value, labelMap = {}, workMeta = null, globalDefT
 		if (!vars || typeof vars !== 'object') return null;
 
 		const explicitLinkKey = opt?.display?.enumLinkKey ? String(opt.display.enumLinkKey).trim() : '';
-		const simple = fk.split('.').pop();
-		const candidates = [];
-		if (explicitLinkKey) candidates.push(explicitLinkKey);
-		// 既定: フィールド末尾（ExistingRarity 等）→ enumName（Rank/Rarity）
-		if (simple) candidates.push(simple);
-		if (en) candidates.push(en);
-
-		/** @type {{suffix:string, def:any}[]} */
-		const defs = [];
+		// 親が列挙型を包む場合（ExistingRarity.Rarity）は親名がリンク先の辞書名。
+		const path = fk.split('.');
+		const leaf = path.at(-1);
+		const field = leaf === en && path.length > 1 ? path.at(-2) : leaf;
+		const candidates = new Set([explicitLinkKey, field, en].filter(Boolean));
+		let pickedSuffix, linkDef;
 		for (const suffix of candidates) {
-			const key = `$EnumLink_${suffix}`;
-			const def = findNestedKey(vars, key);
-			if (def && typeof def === 'object') defs.push({ suffix, def });
+			const def = findNestedKey(vars, `$EnumLink_${suffix}`);
+			if (!def || typeof def !== 'object') continue;
+			pickedSuffix = suffix;
+			linkDef = def;
+			break;
 		}
-		if (!defs.length) return null;
-
-		// 最初に見つかった定義を採用（enumLinkKey を指定した場合は優先される）
-		const { suffix: pickedSuffix, def: linkDef } = defs[0];
+		if (!linkDef) return null;
 
 		const makePack = (value) => ({
 			raw: (
@@ -4075,10 +3995,6 @@ function formatValueForDisplay(value, labelMap = {}, workMeta = null, globalDefT
 				const linkedPack = resolveEnumLinkLabelPack(opt.fieldKey, enumName, code);
 				if (linkedPack) {
 					const linked = formatBilingualLabel(linkedPack, code, opt?.display);
-					const fmt = normalizeEnumFormat(getEnumFormatFor(enumName));
-					// 既定: EnumLink があれば alphaLabel（コード＋ラベル）扱い
-					// - ラベル側にコードが含まれる場合もあるが、その調整は db_meta.json 側で行えるようにする
-					if (!fmt) return formatEnumWithAbout(enumName, code, linked);
 					return formatEnumWithAbout(enumName, code, linked);
 				}
 			}
@@ -4097,9 +4013,14 @@ function formatValueForDisplay(value, labelMap = {}, workMeta = null, globalDefT
 		if ((schemaTypeIncludes(opt.schemaType, '#ListIndex') || schemaTypeIncludes(opt.schemaType, '#DictIndex')) && opt.fieldKey) {
 			const simple = normalizeVarsDefKey(String(opt.fieldKey).split('.').pop());
 			if (simple) {
-				const pack = resolveVarsDefLabelPack(simple, value, globalDefType, workMeta, opt.fieldKey, opt?.recordContext);
+				const config = displayHint.nameSupplement;
+				const pack = resolveVarsDefLabelPack(simple, value, globalDefType, workMeta, opt.fieldKey, opt.recordContext, Boolean(config));
 				const text = formatBilingualLabel(pack, String(value ?? '').trim(), opt?.display);
-				if (text) return withUnit(text);
+				if (text) {
+					const showsEnglish = _fvLang !== 'jp' && Boolean(pack?.englishLabel && text.includes(pack.englishLabel));
+					const terms = globalThis.TermOriginRenderer?.getNameSupplements(config, pack?.row, text, showsEnglish) || [];
+					return [withUnit(text), ...terms].join('\n');
+				}
 			}
 		}
 
@@ -4187,6 +4108,11 @@ function formatValueForDisplay(value, labelMap = {}, workMeta = null, globalDefT
 
 	if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
 		if (typeof value === 'boolean') return String(value);
+		const supplement = displayHint.nameSupplement;
+		if (typeof value === 'string' && supplement?.shared && !/_(JP|EN)$/.test(opt?.fieldKey || '')) {
+			const terms = globalThis.TermOriginRenderer?.getNameSupplements(supplement, opt?.recordContext, value) || [];
+			if (terms.length) return [withUnit(value), ...terms].join('\n');
+		}
 		// NOTE: `$shorthand` によるスカラー→子要素オブジェクト解釈は、辞書ラベル解決より先に
 		//       効かせる必要があるため上流（`opt` ありのスカラー分岐）で処理済み
 		return withUnit(value, value);
@@ -5152,6 +5078,7 @@ function getUiCopyByLanguage(lang) {
 			profile: 'Profile',
 			specSection: 'Specs / Abilities',
 			relatedInfo: 'Related Info',
+			sceneAppearances: 'Scenes',
 			detail: 'Details',
 			privateTitle: 'Private',
 			privateBody: 'This character is private.',
@@ -5190,6 +5117,7 @@ function getUiCopyByLanguage(lang) {
 		profile: 'プロフィール/テキスト',
 		specSection: 'スペック/能力',
 		relatedInfo: '関連情報',
+		sceneAppearances: '登場する会話シーン',
 		detail: '詳細',
 		privateTitle: '非公開',
 		privateBody: 'このキャラクターは非公開です。',
@@ -5291,9 +5219,12 @@ async function renderSelectionMeta(workKey, dbKey) {
 	const root = $('#meta-overview');
 	if (!root) return;
 
+	// 代表画像の解決（resolveImagesRootOverride）は globalMetaCache の Works_ImagesDir を読むため、
+	// 先に読み終えておく（直リンク初回で `Works_CommonReferences/Images` へ誤って取りに行っていた）
 	const [works, dbs] = await Promise.all([
 		listWorks(),
-		listWorkDBs(workKey)
+		listWorkDBs(workKey),
+		fetchGlobalMeta()
 	]);
 
 	const work = Array.isArray(works)
@@ -5589,6 +5520,7 @@ function resolveImageStatically(workId, rec, dbName, layer = '') {
 		() => {
 			if (img.conceptAlt_PNGName) {
 				const val = Array.isArray(img.conceptAlt_PNGName) ? img.conceptAlt_PNGName[0] : img.conceptAlt_PNGName;
+				if (val == null || val === '') return null;
 				return `${imagesBase}/${imageDbDir}/conceptAlt/${val}.png`;
 			}
 			return null;
@@ -5614,6 +5546,7 @@ function resolveImageStatically(workId, rec, dbName, layer = '') {
 		() => {
 			if (img.designAlt_PNGName) {
 				const val = Array.isArray(img.designAlt_PNGName) ? img.designAlt_PNGName[0] : img.designAlt_PNGName;
+				if (val == null || val === '') return null;
 				return `${imagesBase}/${imageDbDir}/designAlt/${val}.png`;
 			}
 			return null;
@@ -5621,6 +5554,7 @@ function resolveImageStatically(workId, rec, dbName, layer = '') {
 		() => {
 			if (img.designAlt_PNGPath) {
 				const val = Array.isArray(img.designAlt_PNGPath) ? img.designAlt_PNGPath[0] : img.designAlt_PNGPath;
+				if (val == null || val === '') return null;
 				return `${imagesBase}/${imageDbDir}/designAlt/${val}.png`;
 			}
 			return null;
@@ -5630,6 +5564,7 @@ function resolveImageStatically(workId, rec, dbName, layer = '') {
 		() => {
 			if (img.arts_PNGPath) {
 				const val = Array.isArray(img.arts_PNGPath) ? img.arts_PNGPath[0] : img.arts_PNGPath;
+				if (val == null || val === '') return null;
 				return `${imagesBase}/${imageDbDir}/arts/${val}.png`;
 			}
 			return null;
@@ -5639,6 +5574,7 @@ function resolveImageStatically(workId, rec, dbName, layer = '') {
 		() => {
 			if (img.corefolder_PNGPath) {
 				const val = Array.isArray(img.corefolder_PNGPath) ? img.corefolder_PNGPath[0] : img.corefolder_PNGPath;
+				if (val == null || val === '') return null;
 				return `${imagesBase}/${imageDbDir}/corefolder/${val}.png`;
 			}
 			return null;
@@ -5648,6 +5584,7 @@ function resolveImageStatically(workId, rec, dbName, layer = '') {
 		() => {
 			if (img.catalog_PNGPath) {
 				const val = Array.isArray(img.catalog_PNGPath) ? img.catalog_PNGPath[0] : img.catalog_PNGPath;
+				if (val == null || val === '') return null;
 				const ext = val.endsWith('.png') ? '' : '.png';
 				return `${imagesBase}/${imageDbDir}/catalog/${val}${ext}`;
 			}
@@ -6013,8 +5950,6 @@ async function renderList(records, workId, onOpen, imageFields = null) {
 		// Index chip (schema-driven via typedef $IndexDef)
 		const indexChipItems = buildIndexChipItems(r, indexDef, metaForLookup, globalDefType, 'list');
 		const mainRootKey = String(indexDef?.hashTag || '').trim();
-		// カード角のバッジ: 主Index のテキスト（無ければ先頭チップ）。チップ側の表示はそのまま残す
-		const badgeText = (indexChipItems.find(it => String(it?.rootKey || '') === mainRootKey) || indexChipItems[0])?.text || '';
 		if (indexChipItems.length) {
 			const cur = getQS();
 			const db = window?.__CHAR_STATE__?.db || cur.db || 'Primary';
@@ -6061,7 +5996,6 @@ async function renderList(records, workId, onOpen, imageFields = null) {
 			},
 			onclick: (ev) => onOpen(r, ev)
 		}, [
-			badgeText ? el('span', { class: 'grid-item__badge' }, [badgeText]) : null,
 			img ? el('img', {
 				class: 'thumb',
 				alt: `${title} thumbnail`,
@@ -6163,7 +6097,7 @@ async function loadDetailRenderContext(workId, dbName, cached = {}) {
 		])
 		: [{}, {}, {}];
 	const layeredTypeDef = mergeTypeDefSources(workLayerTypeDef, sharedLayerTypeDef);
-	const workTypeDef = mergeTypeDefSources(rawWorkTypeDef, layeredTypeDef);
+	const workTypeDef = mergeWorkAndLayerTypeDef(rawWorkTypeDef, layeredTypeDef);
 
 	// workMeta / globalMeta の $VarsDef を統合（EnumLink / ListLink の共通辞書を参照しやすくする）
 	// shared layer の db_meta.json.$VarsDef も合流する（例: References の $EnumDef_Category）
@@ -6379,6 +6313,12 @@ export async function renderDetail(workId, rec) {
 			return { base: m[1], lang: m[2] === 'JP' ? 'JP' : 'EN' };
 		};
 
+		const nameSupplementConfig = (base) => topLevelDisplayMap?.[`${base}_EN`]?.nameSupplement
+			|| topLevelDisplayMap?.[base]?.nameSupplement;
+		const nameSupplementNode = (terms) => terms.length
+			? el('div', { translate: 'no' }, terms.map(term => el('div', {}, [term])))
+			: null;
+
 		/**
 		 * enrich メタ（_enrichment.bilingualWrapperFields）を path キーで引けるよう正規化する
 		 * - 例: StreamingActivity.StreamingGreeting
@@ -6438,6 +6378,8 @@ export async function renderDetail(workId, rec) {
 		const formatBilingualGroup = (baseKey) => {
 			const base = String(baseKey || '').trim();
 			if (!base) return { text: '', usedKeys: [], node: null };
+			const config = nameSupplementConfig(base);
+			const originRenderer = globalThis.TermOriginRenderer;
 
 			const candidates = [base, `${base}_JP`, `${base}_EN`];
 			const pieces = [];
@@ -6454,7 +6396,8 @@ export async function renderDetail(workId, rec) {
 					fieldKey: k,
 					recordContext: rec
 				});
-				const t = String(formatted ?? '').trim();
+				const formattedText = String(formatted ?? '').trim();
+				const t = originRenderer?.omitNativeNameLines(config, rec, formattedText) ?? formattedText;
 				if (!t) continue;
 				if (seenText.has(t)) continue;
 				seenText.add(t);
@@ -6468,6 +6411,14 @@ export async function renderDetail(workId, rec) {
 			const lang = getCurrentPageLanguage();
 			const displayHint = topLevelDisplayMap?.[base] ?? topLevelDisplayMap?.[`${base}_JP`] ?? topLevelDisplayMap?.[`${base}_EN`] ?? null;
 			const sharedLanguage = isSharedLanguageDisplay(displayHint);
+			const finish = (text, node = null, showsEnglish = false) => {
+				const displayed = lang === 'jp' ? [base, `${base}_JP`] : lang === 'en' && enText
+					? [`${base}_EN`] : candidates;
+				if (!config || displayed.some(key => isMaskedValue(rec?.[key]))) return { text, usedKeys, node };
+				const terms = originRenderer?.getNameSupplements(config, rec, text, showsEnglish) || [];
+				const supplement = nameSupplementNode(terms);
+				return { text, usedKeys, node: supplement ? el('div', {}, [node || preWrapText(text), supplement]) : node };
+			};
 			if (lang === 'en') {
 				// マスクは言語非依存なので、`_EN` が無くても JP 側の値を EN でも採用する
 				// （textByKey の各値は既にページ言語で整形済み＝辞書 #List_hideText で EN ラベルへ解決されている）
@@ -6475,7 +6426,7 @@ export async function renderDetail(workId, rec) {
 					? baseText
 					: '';
 				const text = sharedLanguage ? (enText || baseText || pieces[0] || '') : (enText || maskedFallback || '');
-				return { text, usedKeys, node: null };
+				return finish(text, null, Boolean(enText));
 			}
 			if (lang === 'jp') {
 				const text = baseText || '';
@@ -6495,19 +6446,19 @@ export async function renderDetail(workId, rec) {
 							return r ? `${jpLine} （${r}）` : jpLine;
 						});
 						if (mergedLines.length > 1) {
-							return { text: mergedLines[0], usedKeys, node: preWrapText(mergedLines.join('\n')) };
+							return finish(mergedLines[0], preWrapText(mergedLines.join('\n')));
 						}
-						return { text: mergedLines[0], usedKeys, node: null };
+						return finish(mergedLines[0]);
 					}
 				}
-				return { text, usedKeys, node: null };
+				return finish(text);
 			}
 
 			const hasBilingualPair = !!baseText && !!enText;
 			const hasMultiline = hasBilingualPair && (baseText.includes('\n') || enText.includes('\n'));
 			const node = hasMultiline ? bilingualColumnsText(baseText, enText) : null;
 			const text = hasBilingualPair ? `${baseText} / ${enText}` : (baseText || enText || pieces[0] || '');
-			return { text, usedKeys, node };
+			return finish(text, node, Boolean(enText || (typeof rec?.[`${base}_EN`] === 'string' && rec[`${base}_EN`].trim() === baseText)));
 		};
 
 		const isEmptyForAlt = (v) => {
@@ -6610,7 +6561,20 @@ export async function renderDetail(workId, rec) {
 
 		// JP モードかつ Name_JP が主タイトルの場合、Name_JPReading を見出しに付与する
 		// （Name_JP は shownKeys に事前追加されるため sectionBuckets 経由では表示されない）
+		const primaryTitleKey = getRecordTitleKey(rec);
+		const secondaryTitleKey = getRecordTitleKey(rec, true);
 		const _primaryTitle = getRecordPrimaryTitle(rec);
+		const secondaryTitle = getRecordSecondaryTitle(rec);
+		const detailLayout = globalMeta?.CreationWorks?.[workId]?.$DetailLayout || null;
+		const titleSupplements = new Set();
+		for (const [key, label] of [[primaryTitleKey, _primaryTitle], [secondaryTitleKey, secondaryTitle]]) {
+			if (!key) continue;
+			const langInfo = parseLangSuffix(key);
+			if (!langInfo && (detailLayout?.basicFields?.includes(key) || detailLayout?.headerPills?.includes(key))) continue;
+			const config = nameSupplementConfig(langInfo?.base || key);
+			const terms = globalThis.TermOriginRenderer?.getNameSupplements(config, rec, label, langInfo?.lang === 'EN') || [];
+			for (const term of terms) titleSupplements.add(term);
+		}
 		const _titleNameContent = (() => {
 			if (getCurrentPageLanguage() !== 'jp') return _primaryTitle;
 			const nameJP = typeof rec.Name_JP === 'string' ? rec.Name_JP.trim() : '';
@@ -6627,7 +6591,8 @@ export async function renderDetail(workId, rec) {
 		})();
 		const titleRow = el('div', { class: 'kv' }, [
 			el('div', { class: 'name' }, _titleNameContent),
-			getRecordSecondaryTitle(rec) ? el('div', { class: 'name-en' }, getRecordSecondaryTitle(rec)) : null,
+			secondaryTitle ? el('div', { class: 'name-en' }, secondaryTitle) : null,
+			nameSupplementNode([...titleSupplements]),
 			el('div', { class: 'row small' }, [
 				(() => {
 					const workIndexDef = getWorkIndexField(workId, globalMeta, dbName);
@@ -6744,7 +6709,6 @@ export async function renderDetail(workId, rec) {
 		]);
 
 		// Build basic info table with localized field names (layout-driven via db_meta.json $DetailLayout)
-		const detailLayout = globalMeta?.CreationWorks?.[workId]?.$DetailLayout || null;
 		const detailSubFieldKeys = Array.isArray(detailLayout?.subFields)
 			? detailLayout.subFields
 				.map((key) => String(key ?? '').trim())
@@ -7312,7 +7276,9 @@ export async function renderDetail(workId, rec) {
 
 			// profile/relations/DBLinkResolved は個別表示する
 			if (rec.Summary_JP && !isPromotedSubFieldKey('Summary_JP')) s.add('Summary_JP');
-			if (rec.Summary && !isPromotedSubFieldKey('Summary')) s.add('Summary');
+			// 概要はプロフィール節の先頭に出す。typedef が base キー `Summary` だけを宣言していても
+			// （References）、`Summary_JP` / `_EN` しか持たないレコードを汎用行で再表示しない
+			if ((rec.Summary || rec.Summary_JP || rec.Summary_EN) && !isPromotedSubFieldKey('Summary')) s.add('Summary');
 			if (rec.Relation && !isPromotedSubFieldKey('Relation')) s.add('Relation');
 			for (const k of Object.keys(rec || {})) {
 				if (!/^Relation(?:Original)?To_/.test(k)) continue;
@@ -7406,6 +7372,29 @@ export async function renderDetail(workId, rec) {
 
 		const toDisplayNode = (k, v, schemaType = null, schemaDisplay = null) => {
 			if (v instanceof Node) return v;
+
+			// トップレベルの台詞リスト（例: 会話シーンの `Lines`）も、子要素の台詞リストと同じ
+			// keyedDialogue 整形で 1 行ずつ出す（話し手・キーの接頭辞を落とさないため）
+			if (Array.isArray(v)) {
+				const keyedDialogue = globalThis.KeyedDialogueRenderer;
+				const rawType = fieldTypeMap?.[k] ?? schemaType;
+				const lookup = { workMeta: metaForLookup, globalDefType };
+				if (keyedDialogue?.isKeyedDialogueListType?.(rawType, lookup)) {
+					const formatItem = (item) => formatValueForDisplay(item, fieldLabelMap, metaForLookup, globalDefType, {
+						schemaType, display: schemaDisplay, fieldKey: k, recordContext: rec
+					});
+					const lines = v
+						.map((item) => isMaskedValue(item) ? formatItem(item) : keyedDialogue.formatKeyedDialogueItem(item, {
+							...lookup,
+							pageLang: getCurrentPageLanguage(),
+							schemaType: rawType,
+							fallbackFormat: formatItem
+						}))
+						.map((text) => String(text ?? '').trim())
+						.filter(Boolean);
+					if (lines.length) return preWrapText(lines.join('\n'));
+				}
+			}
 
 			// typedef 上で「子フィールド定義が存在するobject」は、子ごとに表示（[object Object]回避 + 分離表示）
 			if (
@@ -8142,6 +8131,7 @@ export async function renderDetail(workId, rec) {
 			metaForLookup,
 			globalDefType
 		);
+		const sceneBacklinksSlot = el('span', { hidden: '' });
 
 		// クイックステータス（キャラ紹介ページ風ヒーロー帯の要約タイル）
 		// - 既存の基本情報テーブル/各セクションは一切変更せず、名前見出し直下に「加算」で要約タイルを表示する
@@ -8179,6 +8169,7 @@ export async function renderDetail(workId, rec) {
 			specSection,
 			profileSection,
 			referenceConnectionsSection,
+			sceneBacklinksSlot,
 			...subFieldSections,
 			!renderedSubFieldKeySet.has('Relation') && rec.Relation && (rec.Relation.Related || rec.Relation.Commented)
 				? renderRelations(rec.Relation, fieldLabelMap, metaForLookup, globalDefType, fieldDisplayMap, { containerKey: 'Relation', fieldTypeMap })
@@ -8196,6 +8187,17 @@ export async function renderDetail(workId, rec) {
 		const content = el('div', { class: 'detail-hero__content', tabindex: 0, role: 'region', 'aria-label': ui().detail }, [heroMain, body]);
 		const hero = el('div', { class: 'detail-hero detail-hero__frame' }, [media, content]);
 		mount.appendChild(el('div', { class: 'detail' }, [hero]));
+		// キャラ本体を先に表示し、シーンはこの詳細の枠にだけ反映する。
+		const sceneBacklinks = getCharacterSectionRendererRegistry()?.renderNamedSectionRenderer('sceneBacklinksSection', rec, {
+			workId, dbName,
+			helpers: { sceneApi: { listWorkDBs, fetchDB, normalizeWorkKey, isPublicCharacterRecord, getCurrentPageLanguage,
+				buildViewerNavigationHref, openViewerNavigation, el, createDetailTagGrid, title: ui().sceneAppearances } }
+		});
+		void Promise.resolve(sceneBacklinks).then((section) => {
+			if (!sceneBacklinksSlot.isConnected) return;
+			if (section) sceneBacklinksSlot.replaceWith(section);
+			else sceneBacklinksSlot.remove();
+		});
 
 		// デバッグ: 画面内に「生コード（例: FemaleNeutral）」が残っている箇所を自動検出
 		// - 辞書解決自体は成功しているのに表示が変わらない場合、どのDOMノードが raw を出しているかを特定する
@@ -9344,7 +9346,7 @@ async function reloadInternal(showLoading = true) {
 			])
 			: [{}, {}];
 		const layeredTypeDef = mergeTypeDefSources(workLayerTypeDef, sharedLayerTypeDef);
-		const effectiveWorkTypeDef = mergeTypeDefSources(workTypeDef, layeredTypeDef);
+		const effectiveWorkTypeDef = mergeWorkAndLayerTypeDef(workTypeDef, layeredTypeDef);
 
 		const imageExtractStart = performance.now();
 		const imageFields = extractImageFields(effectiveWorkTypeDef, globalTypeDef);

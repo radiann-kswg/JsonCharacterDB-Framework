@@ -31,6 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { readMetaSync } from '../pkg/nodejs/vars-def.mjs';
 
 // ────────────────────────────────────────────────────────────────────────────
 // PNG デコーダ（Node 標準 zlib のみ / 依存追加ゼロ）
@@ -1099,7 +1100,7 @@ export function readCommonColors(workDir) {
     /** @type {any} */
     let meta;
     try {
-        meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        meta = readMetaSync(metaPath);
     } catch {
         return [];
     }

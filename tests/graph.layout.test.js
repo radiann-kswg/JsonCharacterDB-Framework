@@ -13,7 +13,8 @@ import {
 	snapToHexLattice,
 	resolveSpacing,
 	boundsOf,
-	shouldFitToViewport
+	shouldFitToViewport,
+	pickVisibleLabels
 } from '../lib/graph/graph-layout.js';
 
 describe('hexPoint', () => {
@@ -152,5 +153,18 @@ describe('shouldFitToViewport', () => {
 
 	it('サイズ不明なら fit 扱い', () => {
 		expect(shouldFitToViewport(null, null).fits).toBe(true);
+	});
+});
+
+describe('pickVisibleLabels', () => {
+	const box = (id, x1, y1, w = 100, h = 20) => ({ id, x1, y1, x2: x1 + w, y2: y1 + h });
+
+	it('重なるラベルは先に来た（優先度の高い）方だけ残す', () => {
+		const kept = pickVisibleLabels([box('big', 0, 0), box('small', 50, 10), box('far', 300, 0)]);
+		expect([...kept].sort()).toEqual(['big', 'far']);
+	});
+
+	it('辺が接するだけなら重なりとみなさない', () => {
+		expect(pickVisibleLabels([box('a', 0, 0), box('b', 100, 0)]).size).toBe(2);
 	});
 });

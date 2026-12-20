@@ -58,9 +58,9 @@ import {
 } from '../lib/graph/graph-facets.js';
 import { buildBadge, createDictCellLookup, getWorksCode } from '../lib/graph/graph-badge.js';
 import {
-	snapToHexLattice, resolveSpacing, boundsOf, shouldFitToViewport,
+	snapToHexLattice, resolveSpacing, boundsOf, shouldFitToViewport, pickVisibleLabels,
 	nearestCell as nearestHexCell, hexNeighbors as hexNeighborsOf, hexPoint, spiralCells
-} from '../lib/graph/graph-layout.js';
+} from '../lib/graph/graph-layout.js?v=2026.12.13.1';
 import { buildHexFill, logProportionalCellCount } from '../lib/graph/graph-hexfill.js';
 import { buildPalette, createTokenReader } from '../lib/graph/graph-palette.js';
 import { reduceCrossings, countCrossings } from '../lib/graph/graph-crossing.js';
@@ -1415,6 +1415,8 @@ function buildCyStyle() {
 		{ selector: 'node:selected', style: { 'border-color': accent, 'border-width': 4 } },
 		{ selector: 'node.dimmed', style: { 'opacity': p.dimAlpha } },
 		{ selector: 'node.highlighted', style: { 'border-color': accent, 'border-width': 4 } },
+		// 重なって読めない区画ラベルは隠す（cullGroupLabels）。箱の計測は続けるため label 自体は消さない
+		{ selector: 'node.label-culled', style: { 'text-opacity': 0, 'text-background-opacity': 0 } },
 		{
 			selector: 'edge',
 			style: {
@@ -1534,7 +1536,21 @@ function scheduleBoardDraw() {
 	boardFrame = requestAnimationFrame(() => {
 		boardFrame = 0;
 		drawBoard();
+		cullGroupLabels();
 	});
+}
+
+/**
+ * 重なる区画ラベルを間引く（人数の多い区画を優先して残す）
+ *
+ * @description 縮小表示（特にモバイル幅）でラベルが区画より広くなり、隣と重なって読めなくなる。
+ * 隠した区画名はホバーラベルと凡例で引ける。
+ */
+function cullGroupLabels() {
+	if (!cy) return;
+	const groups = cy.nodes('node[kind = "group"]').sort((a, b) => (b.data('count') || 0) - (a.data('count') || 0));
+	const visible = pickVisibleLabels(groups.map((n) => ({ id: n.id(), ...n.renderedBoundingBox({ includeNodes: false, includeLabels: true }) })));
+	cy.batch(() => groups.forEach((n) => n.toggleClass('label-culled', !visible.has(n.id()))));
 }
 
 /**

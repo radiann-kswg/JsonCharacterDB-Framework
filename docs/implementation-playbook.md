@@ -24,6 +24,7 @@
 
 - 表示項目、表示順、型解釈、検索補助、画像ヒントは `db_type.json($DefType)` を優先します
 - enum/list 辞書は `db_meta.json(General.$VarsDef)` と `db_type.json($VarsDef)` の両方を見ます
+- メタの `varsDefFile` は各ルートの `VarsDef/` から解決します。ツールで辞書を読むときは `pkg/nodejs/vars-def.mjs` の `readMetaSync()` を使います。[配置と命名](./schema-meta-processing.md#34-varsdef)
 - UI の見た目崩れや表示漏れも、まず schema / meta で直せないかを確認します
 - Day / Era / StoryEra のような特殊 summary は、main code の個別 if を増やす前に `lib/wrapper-common.js` と `$display.wrapper` / `$display.role` で吸収できないかを確認します
 - `subFields` の standalone section 描画も、field 名依存の if を増やす前に `lib/section-wrapper-common.js` と `$display.sectionWrapper` で吸収できないかを確認します

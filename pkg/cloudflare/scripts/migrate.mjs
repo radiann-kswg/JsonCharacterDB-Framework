@@ -22,9 +22,10 @@
  * @version 1.1.0
  */
 
-import { existsSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
+import { readMetaSync } from "../../nodejs/vars-def.mjs";
 
 // D1 の is_private 列は Worker と同一ロジックで算出する必要があるため、
 // worker.js の実装をそのまま再利用する（ロジックの二重実装による乖離を避ける）
@@ -47,6 +48,7 @@ import {
   readWorkBaseFile,
   resolveDbBasePath,
   createD1Runner,
+  buildRecordInserts,
   WRANGLER_CMD,
   WRANGLER_BASE_ARGS,
   SPAWN_OPTS_BASE,
@@ -78,7 +80,7 @@ const readWorkBase = (workDir, filename) => readWorkBaseFile(DATA_DIR, workDir, 
 // D1 投入ユーティリティ
 // ─────────────────────────────────────────────────────────────────────────────
 
-const { d1Execute, d1BatchInsert } = createD1Runner({
+const { d1Execute, d1ExecuteBatches, d1BatchInsert } = createD1Runner({
   repoRoot: REPO_ROOT,
   dbId: DB_ID,
   dryRun: DRY_RUN,
@@ -92,6 +94,22 @@ const { d1Execute, d1BatchInsert } = createD1Runner({
 /** グローバルメタを読み込む */
 const globalMeta = readJson(join(DATA_DIR, "db_meta.json")) ?? {};
 const creationWorks = globalMeta.CreationWorks ?? {};
+
+// Worker の /meta は R2 の内容を直接返す。公開前に全参照を検証し、従来形のメタを用意する。
+// 辞書の変更だけでもメタを再構成する。元ファイルには書き戻さない。
+const jsonFiles = D1_ONLY ? [] : findJsonFiles(DATA_DIR);
+const uploadSources = new Map();
+for (const file of jsonFiles) {
+  if (basename(file) !== "db_meta.json") continue;
+  const meta = readMetaSync(file);
+  if (!Object.keys(meta?.General?.$VarsDef ?? {}).length) continue;
+  const source = join(".cache", "migrate", relative(REPO_ROOT, file)).replace(/\\/g, "/");
+  if (!DRY_RUN) {
+    mkdirSync(dirname(join(REPO_ROOT, source)), { recursive: true });
+    writeFileSync(join(REPO_ROOT, source), JSON.stringify(meta), "utf8");
+  }
+  uploadSources.set(file, source);
+}
 
 // AI 向け許可表の再公開は addon-ai-tag の同期が完了した時点に限る。
 invalidateAIImagePolicy({ repoRoot: REPO_ROOT, bucket: BUCKET, dryRun: DRY_RUN });
@@ -108,8 +126,7 @@ const R2_MAX_ATTEMPTS = 3;
 
 if (!D1_ONLY) {
   console.log("\n[R2] data/** の JSON ファイルを R2 にアップロード...");
-  const jsonFiles = findJsonFiles(DATA_DIR);
-  console.log(`[R2] 対象ファイル数: ${jsonFiles.length}`);
+  console.log(`[R2] 対象ファイル数: ${jsonFiles.length} (辞書展開済みメタ: ${uploadSources.size})`);
 
   for (const filepath of jsonFiles) {
     const rel = relative(REPO_ROOT, filepath).replace(/\\/g, "/");  // R2 キー
@@ -131,7 +148,7 @@ if (!D1_ONLY) {
             ...WRANGLER_BASE_ARGS,
             "r2", "object", "put",
             `${BUCKET}/${rel}`,
-            "--file", rel,
+            "--file", uploadSources.get(filepath) ?? rel,
             "--content-type", "application/json",
             // wrangler v4 の r2 object put は既定でローカルシミュレータ (.wrangler/state) へ書き込む。
             // --remote が無いと本番バケットへ一切反映されないまま「成功」して終わる（実際に発生した）。
@@ -174,7 +191,7 @@ if (!D1_ONLY) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 if (!R2_ONLY) {
-  // records テーブルは AUTOINCREMENT で自然キーがないため、再投入前に全削除が必要。
+  // 元データから削除・変更された行や過去の重複を除くには --clean が必要。
   if (CLEAN) {
     console.log("\n[D1] 既存データをクリア...");
     d1Execute("clean/records", "DELETE FROM records;");
@@ -311,12 +328,7 @@ if (!R2_ONLY) {
         );
       }
 
-      d1BatchInsert(
-        "records",
-        "work_key, db_name, idx_key, idx_value, is_private, searchable_text, data_json",
-        recordValues,
-        `records/${workDir}/${dbNorm}`
-      );
+      d1ExecuteBatches(buildRecordInserts(recordValues), `records/${workDir}/${dbNorm}`);
       totalRecords += records.length;
       console.log(`[D1] ${workKey}/${dbNorm}: ${records.length} 件`);
     }

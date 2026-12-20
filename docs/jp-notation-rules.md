@@ -116,7 +116,7 @@ EN 対応: `~-kun`、`~-san`、`~-dono`、`~-senpai`、`~-chan`（チルダは E
 
 ### 1-7. 非公開・不明値（hideText）
 
-フィールドが非公開・未設定・不明な場合の定型値（`data/db_type.json > $VarsDef > #List_hideText` 定義）:
+フィールドが非公開・未設定・不明な場合の定型値は `#List_hideText`（[`data/VarsDef/dict_hideText.json`](../data/VarsDef/dict_hideText.json)）に定義します。
 
 | JP（使用値） | EN |
 |------------|-----|

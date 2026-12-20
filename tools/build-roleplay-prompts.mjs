@@ -33,8 +33,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import CreationsDBClient from '../pkg/nodejs/index.mjs';
-import { renderTemplate, hasUnresolvedPlaceholders, applyFilter, normalizeEol, unwrapValueLike } from './roleplay/render.mjs';
-import { mergeByHeadings, diffSections } from './roleplay/sections.mjs';
+import { renderTemplate, hasUnresolvedPlaceholders, applyFilter, normalizeEol, unwrapValueLike, formatDialogueItem } from './roleplay/render.mjs';
+import { mergeByHeadings, diffSections, splitSections } from './roleplay/sections.mjs';
 // 符号化フィールドのデコードを Node 側でも使えるよう globalThis へ登録（UI と同一ロジック）
 import '../lib/wrapper-common.js';
 import '../lib/section-wrapper-common.js';
@@ -221,6 +221,28 @@ export function hasFilledConversationPattern(rec) {
 	const de = cp.DialogueExamples;
 	if (Array.isArray(de) && de.some((d) => d && (typeof d === 'string' ? d.trim() : (d.value_JP || d.value_EN || d.value)))) return true;
 	return false;
+}
+
+/** 口調の説明にあると、台詞例が少ないとき AI が方言・語尾を強めて補いやすい語（#72） */
+const TONE_AMPLIFY_WORDS = ['方言', '訛', 'なまり', '語尾', '口癖', '崩'];
+
+/**
+ * 生成済みプロンプト（jp）の台詞例が少なく、口調が誇張されやすいかを判定する（#72）。
+ * 補完済みの台詞例を 1 要素 1 件で数える。台詞例 0〜2 件、または 4 件以下で口調の説明に
+ * `TONE_AMPLIFY_WORDS` があるときに警告内容を返す。警告だけで生成は止めない。
+ * @param {string} text - テンプレート展開直後のプロンプト
+ * @param {unknown} dialogueExamples - 生成に使った `ConversationPattern.DialogueExamples`
+ * @returns {{dialogues:number, words:string[]}|null}
+ */
+export function findThinDialogueWarning(text, dialogueExamples) {
+	const { sections } = splitSections(text);
+	const tone = sections.find(({ heading }) => /^## 「.*」の口調$/.test(heading))?.body ?? '';
+	const dialogues = Array.isArray(dialogueExamples)
+		? dialogueExamples.filter((item) => formatDialogueItem(item, 'jp')).length
+		: 0;
+	const words = TONE_AMPLIFY_WORDS.filter((w) => tone.includes(w));
+	if (dialogues <= 2 || (dialogues <= 4 && words.length)) return { dialogues, words };
+	return null;
 }
 
 /**
@@ -546,7 +568,7 @@ async function main() {
 				: args.check
 					? 'check'
 					: 'plan';
-	const report = { mode, lang, generated: [], unchanged: [], reconciled: [], adopted: [], noPrivate: 0, noCpSkip: 0, enriched: 0, errors: [] };
+	const report = { mode, lang, generated: [], unchanged: [], reconciled: [], adopted: [], noPrivate: 0, noCpSkip: 0, enriched: 0, errors: [], warnings: [] };
 	let exitCode = 0;
 
 	const worksList = await client.listWorks();
@@ -617,6 +639,10 @@ async function main() {
 					report.errors.push({ work: workShort, db: dbShort, id: String(idVal), type: 'unresolved', path: relOut });
 					exitCode = 1;
 					continue;
+				}
+				if (lang === 'jp') {
+					const thin = findThinDialogueWarning(gen.text, rec.ConversationPattern?.DialogueExamples);
+					if (thin) report.warnings.push({ work: workShort, db: dbShort, id: String(idVal), type: 'dialogue', path: relOut, ...thin });
 				}
 
 				// フェーズ3: .private/<id> の手書き実運用プロンプトを対象にした差分（--reconcile）/
@@ -707,6 +733,10 @@ async function main() {
 			console.log(`  ${g.wrote ? 'WROTE ' : 'PLAN  '}[${g.action}] ${g.path} (${g.bytes}B)`);
 			if (g.sections && g.sections.length) console.log(`         sections: ${g.sections.join(', ')}`);
 		}
+	}
+	for (const w of report.warnings) {
+		const why = w.words.length ? `、口調に「${w.words.join('・')}」` : '';
+		console.log(`  WARN[dialogue] ${w.work}/${w.db} ${w.id}: 台詞例 ${w.dialogues} 件${why}。台詞例の追加を検討してください`);
 	}
 	for (const e of report.errors) console.log(`  ERROR[${e.type}] ${e.work}/${e.db} ${e.id}: ${e.message || e.path}`);
 	console.log(`  report: ${path.relative(REPO_ROOT, reportPath).replace(/\\/g, '/')}`);
