@@ -14,6 +14,7 @@ Cloudflare Workers 上で動作し、データを **R2（静的 JSON ミラー�
 Cloudflare Workers (worker.js)
     ├─ メタ取得・レコード一覧 ──── R2 (creationsdb-data)
     │                              └─ data/**/*.json の静的ミラー
+    ├─ VRM / GLB / MP4 の配信 ──── R2（同じバケット。無ければ GitHub Pages）
     └─ 検索・インデックス参照 ─── D1 (creationsdb-d1)
                                    ├─ works テーブル（作品メタ）
                                    ├─ dbs テーブル（DB メタ）
@@ -170,11 +171,13 @@ npx wrangler deploy
 ```
 pkg/cloudflare/
 ├── worker.js         # Workers エントリーポイント
+├── media.js          # VRM / GLB / MP4 の配信（/data/Works_*/VRMs/・MP4s/）
 ├── wrangler.toml     # デプロイ設定（バインディング・ルート）
 ├── schema/
 │   └── d1-init.sql   # D1 テーブル定義・FTS5・トリガー
 └── scripts/
-    └── migrate.mjs   # R2/D1 マイグレーションスクリプト
+    ├── migrate.mjs   # R2/D1 マイグレーションスクリプト（JSON）
+    └── sync-media.mjs # VRM / GLB / MP4 の R2 同期（--dry-run で差分を確認）
 ```
 
 ---

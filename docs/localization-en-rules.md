@@ -579,9 +579,9 @@ NT db_SelfSecondary 等でよく使われる頻出パターン:
 
 ### 4-6. UnauthedLogica
 
-- `LogicspecAbout_EN`: 論理能力の効果説明（4 件、`db_PrimaryMobs`）。動詞句で統一。例: `状態を切り下げ/切り上げする` → `Cuts off / rounds up state values` / `論理的計算をする` → `Performs logical calculations` / `アリスメティアの能力を拡張する` → `Extends the capabilities of the Arithmetica series`。
+- `LogicspecAbout_EN`: 論理能力の効果説明（4 件、`db_PrimaryMobs7274`）。動詞句で統一。例: `状態を切り下げ/切り上げする` → `Cuts off / rounds up state values` / `論理的計算をする` → `Performs logical calculations` / `アリスメティアの能力を拡張する` → `Extends the capabilities of the Arithmetica series`。
 - 固有シリーズ名（`アリスメティア` → `Arithmetica` 等）は既存訳を踏襲。
-- `Strength_EN` / `Weakness_EN`: §3-15（`db_PrimaryMobs` に実在）。
+- `Strength_EN` / `Weakness_EN`: §3-15（`db_PrimaryMobs7274` ほかに実在）。
 
 ### 4-7. UnibyteLive
 

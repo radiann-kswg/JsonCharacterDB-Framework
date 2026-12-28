@@ -73,7 +73,8 @@ import '../lib/section-renders/calling.js';
 import '../lib/section-renders/storyEra.js';
 import '../lib/section-renders/day.js';
 import '../lib/section-renders/tailsUnit.js';
-import '../lib/section-renders/vrmViewer.js?v=2026.12.03.3';
+import '../lib/section-renders/vrmViewer.js?v=2026.12.23.1';
+import '../lib/section-renders/mp4Player.js?v=2026.12.28.1';
 
 // Characters page: fetch from /api/v1 and render list/detail
 
@@ -225,6 +226,11 @@ export function __getValueFormatHelpersForTest() {
 
 export function __getIndexIdentifierFromRecordForTest(rec, indexDef, records = null) {
 	return getIndexIdentifierFromRecord(rec, indexDef, records);
+}
+
+/** 分割した旧 DB の直リンク読み替えのテスト用フック */
+export function __resolveSplitDbNameForTest(qs) {
+	return resolveSplitDbName(qs);
 }
 
 export function __recordMatchesIndexQueryForTest(rec, indexDef, idxValue, idxKeyPath, legacyNum = '') {
@@ -7803,8 +7809,10 @@ export async function renderDetail(workId, rec) {
 			return false;
 		};
 
+		const isPlacedWithImages = (it) => it?.display?.placement === 'images';
 		const shouldUseCollapsibleSubFieldShell = (it) => {
-			if (!it || !detailSubFieldKeySet.has(it.key)) return false;
+			// 画像欄に並べる項目（`$display.placement: "images"`）は、画像と同じく畳まずに見せる
+			if (!it || isPlacedWithImages(it) || !detailSubFieldKeySet.has(it.key)) return false;
 			return !isStringLikeStandaloneSubField(it);
 		};
 
@@ -7880,6 +7888,22 @@ export async function renderDetail(workId, rec) {
 		// 進捗（WIP）判定も同じ規則で、宣言の `isWIP` とレコードの `VRMs_WIP` を照合する
 		const isWIPVrmAsset = (fieldName, rawValue) =>
 			isWIPAssetWithTypeDefs(rec, 'VRMs', fieldName, rawValue, workTypeDef, globalTypeDef);
+
+		// MP4s.<category>_MP4Path（動画）の URL・欄の名前・表示用の印をまとめて解決する。
+		// 値は `MP4s/DB_<DbName>/<category>/` からの拡張子なし相対パス（例: "7274IS05/7274IS05-transform"）。
+		// 印は宣言（`isAIGeneration` / `isWIP`）とレコードの `MP4s_AIGeneration` / `MP4s_WIP` を照合する。`display` は欄の `$display`（`$loop` を持つ）
+		const resolveMp4Asset = (fieldName, rawValue, lang) => {
+			const decl = pickAssetFieldDecl(getAssetContainerFieldDefs('MP4s', workTypeDef, globalTypeDef), fieldName);
+			const category = fieldName.replace(/_MP4Path$/, '');
+			const rel = rawValue.trim().replace(/\.mp4$/i, '');
+			return {
+				url: `/data/${resolveWorkDirName(workId)}/MP4s/${mapDbNameToImageDir(dbName)}/${category}/${rel}.mp4`,
+				label: (lang === 'en' ? decl?.hashTag_EN : decl?.hashTag_JP) || '',
+				aiGenerated: isAIGeneratedAssetValue(rec, 'MP4s', fieldName, rawValue, decl),
+				wip: isWIPAssetValue(rec, 'MP4s', fieldName, rawValue, decl),
+				display: decl?.$display
+			};
+		};
 
 		/**
 		 * AppearanceDetail.img_PNGName 専用のURL構築ヘルパー。
@@ -7968,6 +7992,7 @@ export async function renderDetail(workId, rec) {
 					buildVrmAssetUrl,
 					isAIGeneratedVrmAsset,
 					isWIPVrmAsset,
+					resolveMp4Asset,
 					createAIGenerationBadge,
 					createWIPBadge,
 					createGalleryImageItem
@@ -8057,8 +8082,23 @@ export async function renderDetail(workId, rec) {
 
 		orderedSubFieldItems.push(...subFieldItemMap.values());
 		const subFieldSections = orderedSubFieldItems
+			.filter((it) => !isPlacedWithImages(it))
 			.map((it) => renderStandaloneFieldSection(it))
 			.filter(Boolean);
+		// 3Dモデル・動画は、左の画像欄でギャラリーの下に続ける
+		const mediaSections = orderedSubFieldItems
+			.filter(isPlacedWithImages)
+			.map((it) => renderStandaloneFieldSection(it))
+			.filter(Boolean);
+		if (mediaSections.length) {
+			media.append(...mediaSections);
+			// 画像が 1 枚も無いレコードでも、この欄をキーボードでスクロールできるようにする
+			if (!media.hasAttribute('tabindex')) {
+				media.setAttribute('tabindex', '0');
+				media.setAttribute('role', 'region');
+				media.setAttribute('aria-label', ui().gallery);
+			}
+		}
 		const renderedSubFieldKeySet = new Set(orderedSubFieldItems.map((it) => it.key));
 		for (const [primaryKey, altKeys] of Object.entries(topLevelAltMap || {})) {
 			if (!Array.isArray(altKeys)) continue;
@@ -9003,6 +9043,41 @@ async function resolveShortLocator(raw) {
 	console.warn('⚠️ Character not found for short locator:', raw);
 }
 
+/** 分割した旧 DB の読み替え先（並び順に探し、見つからなければ先頭へ） */
+const SPLIT_DB_ALIASES = {
+	'UnauthedLogica/PrimaryMobs': ['PrimaryMobs7274', 'PrimaryMobs72TS', 'PrimaryMobs755']
+};
+
+/**
+ * 分割した旧 DB への直リンクを、対象レコードを持つ今の DB 名へ読み替える
+ * @param {{work: string, db: string, idx: string, idxKey: string, num: string}} qs - `getQS()` の結果
+ * @returns {Promise<string>} 読み替え先の DB 名（分割した DB でなければ空文字）
+ */
+async function resolveSplitDbName(qs) {
+	const dbNames = SPLIT_DB_ALIASES[`${workKeyForURL(qs.work)}/${qs.db}`];
+	if (!dbNames) return '';
+	const idxValue = qs.idx || qs.num;
+	if (!idxValue) return dbNames[0];
+
+	const workId = normalizeWorkKey(qs.work);
+	const prevState = window.__CHAR_STATE__;
+	try {
+		// サブIndex（`LogicAlt`）の照合は __CHAR_STATE__ の型定義を参照するため、探す間だけ渡す
+		window.__CHAR_STATE__ = { workId, workTypeDef: await fetchWorkTypeDef(workId) };
+		for (const dbName of dbNames) {
+			const { indexDef } = await loadBadgeContext(workId, dbName);
+			const res = await fetchDB(workId, dbName, { resolve: false });
+			const recs = filterPublicCharacterRecords(res?.records || []);
+			if (recs.some((r) => recordMatchesIndexQuery(r, indexDef, idxValue, qs.idxKey, qs.num))) return dbName;
+		}
+	} catch (error) {
+		console.warn('⚠️ Split DB resolution failed:', error?.message || error);
+	} finally {
+		window.__CHAR_STATE__ = prevState;
+	}
+	return dbNames[0];
+}
+
 /**
  * 表示中レコードの短縮リンク（`characters.html?b=NTS-57`）を組み立てる
  * @param {string} workKey - 作品識別子
@@ -9115,6 +9190,13 @@ async function main() {
 		// 旧作品「Works_Proxies」直リンク互換: 統合先(DestinyFoxRecords/Proxy DB)へ読み替える
 		if (String(qs.work || '').replace(/^#?Works_/i, '').toLowerCase() === 'proxies') {
 			setQS({ work: 'DestinyFoxRecords', db: qs.db || 'Proxy' });
+			qs = getQS();
+		}
+
+		// 分割した旧 DB（UnauthedLogica/PrimaryMobs）の直リンク互換
+		const splitDb = await resolveSplitDbName(qs);
+		if (splitDb) {
+			setQS({ db: splitDb });
 			qs = getQS();
 		}
 

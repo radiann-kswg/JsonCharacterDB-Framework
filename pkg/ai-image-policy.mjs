@@ -67,9 +67,11 @@ export { validateAssetOptouts as validateImageOptouts };
  */
 function validateFlagMarks(record, fields, flag, container, mapKey, noun) {
   if (!object(record) || !Array.isArray(fields)) throw new Error(`${noun}の入力が不正です`);
+  // isWIP の null は「欄では決めず、ファイル単位の印に任せる」。判定は true だけを見るので未指定と同じ結果になる
+  const nullable = flag === 'isWIP';
   for (const field of fields) {
-    if (!object(field) || (own(field, flag) && typeof field[flag] !== 'boolean')) {
-      throw new Error(`${flag} は boolean で指定してください`);
+    if (!object(field) || (own(field, flag) && typeof field[flag] !== 'boolean' && !(nullable && field[flag] === null))) {
+      throw new Error(`${flag} は boolean${nullable ? ' または null ' : ' '}で指定してください`);
     }
   }
   validateAssetMarks(record, fields, container, mapKey);
@@ -131,7 +133,7 @@ export function isAIGeneratedAsset(record, fields, fieldName, rawValue, { contai
 }
 
 /**
- * 進捗画像（WIP）の印を検証する。フィールド単位は `isWIP: true`、ファイル単位はレコードの `<container>_WIP`
+ * 進捗画像（WIP）の印を検証する。フィールド単位は `isWIP: true`（`null` は欄では決めない）、ファイル単位はレコードの `<container>_WIP`
  * （例: `Images_WIP` / `VRMs_WIP`）。形と規則は AI 生成物の印と同じで、公式デザイン参照の自動選定では非推奨として扱う。
  * @param {object} record 元レコード
  * @param {object[]} fields 合流済みのフィールド定義（`<container>.$type`）

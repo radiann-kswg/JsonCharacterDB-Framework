@@ -194,6 +194,17 @@ describe('画像単位の AI オプトアウト', () => {
     expect(() => validateWIPMarks(source, [{ hashTag: 'corefolder_PNGPath', isWIP: 'true' }])).toThrow();
   });
 
+  it('isWIP: null は欄では決めず、ファイル単位の印だけで判定する（isAIGeneration の null は拒否）', () => {
+    const fields = [{ hashTag: 'concept_PNGName', AI_Optout: false, isWIP: null }];
+    const source = { Images: { concept_PNGName: ['done', 'draft'] }, Images_WIP: { concept_PNGName: ['draft'] } };
+    expect(() => validateWIPMarks(source, fields)).not.toThrow();
+    expect(isWIPAsset(source, fields, 'concept_PNGName', 'done')).toBe(false);
+    expect(isWIPAsset(source, fields, 'concept_PNGName', 'draft')).toBe(true);
+    expect(resolveAssetAIOptout(source, fields, 'concept_PNGName', 'done')).toBe(false);
+    expect(resolveAssetAIOptout(source, fields, 'concept_PNGName', 'draft')).toBeNull();
+    expect(() => validateAIGenerationMarks(source, [{ hashTag: 'concept_PNGName', isAIGeneration: null }])).toThrow();
+  });
+
   it('_DBCrossLinkPath は resolveTargetFields で参照先フィールドの宣言を見る', () => {
     const fields = [{ hashTag: 'arts_PNGPath' }];
     const link = { _DBCrossLinkPath: { _Work: '#Works_Other', _DB: 'Proxy', _Field: 'concept_PNGName', _IsoPath: 'x/a' } };

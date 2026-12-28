@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Synced (2026-12-28) — 上流 `100BeautiesLab_CreationsDB` `60ed2c5` → `1f6311f`（[#37](https://github.com/radiann-kswg/JsonCharacterDB-Framework/issues/37)）
+
+- キャラシートで VRM のアニメーション操作、GLB の表示、MP4 の再生に対応。`$display.placement: "images"` で画像欄に配置できる。`isWIP: null` ではファイル単位の印を使う。
+- Cloudflare Worker に VRM・GLB・MP4 の配信処理を追加。R2 への同期と[メディアの軽量化](docs/media-compression.md)に使うツールを追加した。配信設定は各環境で管理する。
+- バッジの `whenNotPrefixOf` で番号と重なる接頭辞を省けるようになった。分割前の DB への直リンクにも対応。サンプルデータとフレームワーク独自のスタイルは従来どおり。
+
 ### Synced (2026-12-20) — 上流 `100BeautiesLab_CreationsDB` `fccf0f5` → `60ed2c5`
 
 - 上流 47 件を取り込み（ベンダーコミット `332aa12`）。目玉は上流 12-20 の「`$VarsDef` のフィールド別ファイル分割」で、SW（`lib/sw-common.js`・`pages/sw.js`）・キャラシート・各クライアント（`pkg/nodejs/vars-def.mjs` 新設・Python・C#）・R2 投入スクリプトが新しい定義ファイルを読む。ほかに会話シーンの逆引き（`lib/section-renders/scene-backlinks.js`）、用語の由来 wrapper（`lib/basic-renders/termOrigin.js`）、DB 一覧 API の存在確認の並列化（上流 #137/#140）。**61 ファイル 867 件 green**。

@@ -71,7 +71,7 @@ characters.html?c=<作品>[/<DB>[/<インデックス>]]
     （1 キャラにつき 1 つのインデックスなので、書いても情報が増えないため）。
     `Card.Suit:Major,Card.SuitNum:16` のように書いた URL も引き続き開けます
   - アンオースドロジカの `LogicAlt`（互換ロジック）のようなサブインデックスも、
-    同じように要素名だけで書けます（`?c=UnauthedLogica/PrimaryMobs/Num:141`）。
+    同じように要素名だけで書けます（`?c=UnauthedLogica/PrimaryMobs755/Num:141`）。
     ただし複数のインデックスで要素名も値も重なる場合は 1 人に絞れないので、
     `LogicAlt.Num:141` のようにインデックス名を添えてください
 

@@ -221,6 +221,18 @@ describe('TypeDefUtils.mergeDefTypes() — $slot マーカー宣言時', () => {
     ]);
   });
 
+  it.each([{ fields: ['VRMs'] }, { fields: ['VRMs', 'MP4s'] }])('#ImagesMedia に $fields を宣言順で挿入する', ({ fields }) => {
+    const schema = {
+      $DefType: [
+        { hashTag: 'Images_Credits' },
+        { $slot: '#ImagesMedia', $slotMatch: { $display: { placement: 'images' } } },
+        { hashTag: 'AI_Optout' },
+      ],
+    };
+    const work = { $DefType: fields.map((hashTag) => ({ hashTag, $display: { placement: 'images' } })) };
+    expect(tags(TypeDefUtils.mergeDefTypes(schema, work))).toEqual(['Images_Credits', ...fields, 'AI_Optout']);
+  });
+
   it('$slotExpand の展開先に作品側の同名宣言があれば作品側を採る', () => {
     const workType = { $DefType: [{ hashTag: 'sec_Category', $type: '#Overridden' }] };
     const merged = TypeDefUtils.mergeDefTypes(globalType, workType);

@@ -37,6 +37,21 @@
 | GET      | `/api/v1/:work/:db/search?q=`    | D1 FTS5      | DB 内全文検索                                                      |
 | GET      | `/api/v1/:work/search?q=`        | D1 FTS5      | 作品横断全文検索                                                   |
 
+### VRM / GLB / MP4 の配信（`pkg/cloudflare/media.js`）
+
+同じ Worker が `/data/Works_<作品>/VRMs/*` と `/data/Works_<作品>/MP4s/*`（`wrangler.toml` の `routes`）も受け持つ。URL は GitHub Pages のときと同じで、ページ・Service Worker・JSON の変更は要らない。
+
+| 対象 | 応答 |
+| --- | --- |
+| `.vrm` / `.glb` | R2 に gzip 済みで置いた中身を `Content-Encoding: gzip` で返す。Range は扱わない |
+| `.mp4` | R2 から無圧縮で返す。単一範囲の Range（206 / 416）と `If-Range` に対応する |
+| R2 に無いもの・サムネイル（`.png`） | GitHub Pages へ渡す |
+| R2 の障害時 | 503（GitHub Pages に同じファイルがあれば、それを返す） |
+
+- `Cache-Control: public, max-age=600`。`If-None-Match` が一致すれば 304 を返す。
+- R2 から返すのは、この 2 フォルダの 3 種類の拡張子だけ。同じバケットの JSON（非公開レコードを含む）と AI 許可表は、このルートからは読めない。
+- CORS のヘッダーは付けない（GitHub Pages で配信していたときと同じ）。
+
 ### D1 スキーマ概要
 
 - `works`: 作品メタ（`key`, `title`, `title_en`, `summary`, `is_hidden`, `meta_json`）
@@ -45,7 +60,7 @@
   - フラット型 `$IndexDef` の DB: `idx_key` は主インデックス（`Num`）、`idx_value` はその値。
   - ネスト型 `$IndexDef` の DB: `idx_key` はルート名（`Card` / `Logic`）、`idx_value` は `$slot` を除く子を宣言順に
     `子:値` で並べた複合トークン（`LogicSeries:74x,Num:181`。値が空の子は省く）。子 1 つだけでは一意にならないため
-    （例: UnauthedLogica `#DB_PrimaryMobs` は 13 件が `LogicSeries: "74x"`）。生成は `scripts/migrate-common.mjs` の
+    （例: UnauthedLogica `#DB_PrimaryMobs7274` は全件が `LogicSeries: "74x"`）。生成は `scripts/migrate-common.mjs` の
     `resolveIdxSpec()` / `buildIdxValue()`。値の `,` / `:` / `%` は `%2C` / `%3A` / `%25` にする（移行は止めない）。
     子が配列なら要素 1 つのときその要素、`{ value }` なら `value` を使い、識別に使えない子（複数要素の配列など）は省く。
   - 単件取得 `/records/:idx`:
@@ -625,7 +640,7 @@ typedef 宣言だけだとグローバル宣言の全項目（`Summary_JP` / `Co
 
 - `_DB`（`#String|#Null`・`$fallbackFrom: "_Work"`）: 参照先DB名。同一DB参照ならこの機構自体が不要なため、意味のあるデフォルト値は無く、`_DB` か下記の読み替えのどちらかで必ず決まります
 - `_Work`（省略可・`#String|#Null`）: 参照先作品名。省略時は現在Workと同一（同一作品内DB跨ぎ参照）
-  - **`_DB` を省略して `_Work` だけを書いた場合**は、`_Work` の値を「現在Workの DB 名」として読みます（`_DB` の `$fallbackFrom`。2026-12-03 追加）。例: `{ "_Work": "PrimaryMobs", "_IsoPath": ... }` は現在作品の `#DB_PrimaryMobs` を指します
+  - **`_DB` を省略して `_Work` だけを書いた場合**は、`_Work` の値を「現在Workの DB 名」として読みます（`_DB` の `$fallbackFrom`。2026-12-03 追加）。例: `{ "_Work": "PrimaryMobs7274", "_IsoPath": ... }` は現在作品の `#DB_PrimaryMobs7274` を指します
   - `#Works_` / `Works_` で始まる値は作品名の書式なので読み替えず、解決しません（DB が決まらないため）
   - 読み替えた DB が現在作品の `db_meta.json`（`Databases`）に無ければ解決しません。作品名の書き間違いを DB として扱わないためです
 - `_Field`（省略可・`#String|#Null`）: 参照先の画像フィールド名（folderHint 解決にのみ使用）。省略時は `_DBCrossLinkPath` が出現しているフィールド自身と同名
