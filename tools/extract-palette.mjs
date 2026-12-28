@@ -31,6 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { readMetaSync } from '../pkg/nodejs/vars-def.mjs';
 
 // ────────────────────────────────────────────────────────────────────────────
 // PNG デコーダ（Node 標準 zlib のみ / 依存追加ゼロ）
@@ -1090,20 +1091,24 @@ export function listImageFields(workDir) {
  * この宣言はカタログ画像（`Images/General/catalog/`）に印字された色コードの転記であり、
  * 宣言が無い作品では除外を行わない。
  *
+ * DB ごとに色が違う作品は `$EnumDef_CommonColor_<DB名>` で宣言でき、その DB ではこちらを優先する。
+ *
  * @param {string} workDir  `data/Works_<work>` の絶対パス
+ * @param {string} [dbName]  DB 名（例: `PrimaryMobs755`）
  * @returns {string[]} `#RRGGBB` の配列（宣言が無ければ空配列）
  */
-export function readCommonColors(workDir) {
+export function readCommonColors(workDir, dbName) {
     const metaPath = path.join(workDir, 'DataBases', 'db_meta.json');
     if (!fs.existsSync(metaPath)) return [];
     /** @type {any} */
     let meta;
     try {
-        meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        meta = readMetaSync(metaPath);
     } catch {
         return [];
     }
-    const def = meta?.General?.$VarsDef?.$EnumDef_CommonColor;
+    const vars = meta?.General?.$VarsDef;
+    const def = vars?.[`$EnumDef_CommonColor_${dbName}`] ?? vars?.$EnumDef_CommonColor;
     if (!def || typeof def !== 'object') return [];
     return Object.values(def)
         .map(entry => entry?.Hex)

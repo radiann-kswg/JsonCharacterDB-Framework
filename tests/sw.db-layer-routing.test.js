@@ -424,4 +424,106 @@ describe('Works_Dir override (common references pseudo-work)', () => {
     const dbs = await fetcher.listWorkDBs('#Works_CommonReferences');
     expect(dbs).toEqual([{ key: 'Vocabulary', file: 'ref_Vocabulary.json', layer: 'References' }]);
   });
+
+  it('listWorkDBs keeps hidden and localization entries out of conventional probes', async () => {
+    const base = '/data/Works_Test/DataBases';
+    const respond = makeFetchStub({
+      [base + '/db_meta.json']: {
+        Databases: {
+          '#DB_Primary': { DB_Hidden: true },
+          '#Loc_Secondary': { DB_Layer: 'Localization' },
+          '#DB_Missing': {}
+        }
+      },
+      [base + '/db_Primary.json']: [],
+      [base + '/db_Secondary.json']: [],
+      [base + '/db_Mobs.json']: []
+    });
+    const probes = [];
+    const ctx = loadSwCommonIntoContext({ fetch: (url, opt) => {
+      if (opt?.method === 'HEAD') probes.push(new URL(url).pathname);
+      return respond(url, opt);
+    } });
+    const fetcher = new ctx.self.DataFetcher(new ctx.self.SWConfig('/pages'));
+    const dbs = await fetcher.listWorkDBs('#Works_Test');
+    expect(dbs.map((db) => db.key)).toEqual(['Mobs']);
+    expect(probes).not.toContain(base + '/db_Primary.json');
+    expect(probes).not.toContain(base + '/db_Secondary.json');
+  });
+
+  it('listWorkDBs probes conventional DBs in parallel in the absence of metadata', async () => {
+    const ctx = loadSwCommonIntoContext({ fetch: makeFetchStub({}) });
+    const fetcher = new ctx.self.DataFetcher(new ctx.self.SWConfig('/pages'));
+    const started = [];
+    let concurrent;
+    fetcher.fileExists = async (path) => {
+      started.push(path);
+      await Promise.resolve();
+      concurrent ??= started.length;
+      return /db_(Primary|Mobs)\.json$/.test(path);
+    };
+    const dbs = await fetcher.listWorkDBs('#Works_Test');
+    expect(dbs.map((db) => db.key)).toEqual(['Primary', 'Mobs']);
+    expect(concurrent).toBeGreaterThan(1);
+  });
+
+  it('DataFetcher.listWorkDBs checks DBs in parallel but keeps the meta order and per-DB candidate order', async () => {
+    // 宣言順と異なる順序で応答しても、一覧はメタ順のままになる。
+    const jsonByPath = {
+      '/data/Works_Test/DataBases/db_meta.json': {
+        Databases: {
+          '#DB_Primary': { DB_Label: 'A' },
+          '#DB_Secondary': { DB_Label: 'B', DB_File: 'db_SecondaryAlt.json' },
+          '#DB_Missing': { DB_Label: 'C' },
+          '#Ref_Glossary': { DB_Label: 'D', DB_Layer: 'References', DB_File: 'ref_Alt.json' }
+        }
+      },
+      '/data/Works_Test/DataBases/db_Primary.json': [],
+      '/data/Works_Test/DataBases/db_SecondaryAlt.json': [],
+      '/data/Works_Test/DataBases/db_Secondary.json': [],
+      '/data/Works_Test/References/ref_Glossary.json': []
+    };
+    const delayByPath = {
+      '/data/Works_Test/DataBases/db_Primary.json': 60,
+      '/data/Works_Test/DataBases/db_SecondaryAlt.json': 40
+    };
+    const respond = makeFetchStub(jsonByPath);
+    const probes = [];
+    let altFailed = false;
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const fetchStub = async (url, opt = {}) => {
+      const pathname = new URL(url).pathname;
+      if ((opt?.method || 'GET').toUpperCase() === 'HEAD') {
+        probes.push(pathname);
+        // 指定ファイルの失敗が確定する前に既定名を調べると、一覧から欠落するようにする。
+        if (pathname.endsWith('/ref_Glossary.json') && !altFailed) {
+          return new Response('', { status: 404 });
+        }
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, delayByPath[pathname] ?? 5));
+        inFlight -= 1;
+        if (pathname.endsWith('/ref_Alt.json')) {
+          altFailed = true;
+          throw new TypeError('HEAD failed');
+        }
+      }
+      return respond(url, opt);
+    };
+
+    const ctx = loadSwCommonIntoContext({ fetch: fetchStub });
+    const fetcher = new ctx.self.DataFetcher(new ctx.self.SWConfig('/pages'));
+    const dbs = await fetcher.listWorkDBs('#Works_Test');
+
+    expect(dbs.map((d) => ({ key: d.key, file: d.file }))).toEqual([
+      { key: 'Primary', file: 'db_Primary.json' },
+      // DB_File の候補が既定名より優先される（db_Secondary.json も存在する）
+      { key: 'Secondary', file: 'db_SecondaryAlt.json' },
+      { key: 'Glossary', file: 'ref_Glossary.json' }
+    ]);
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(altFailed).toBe(true);
+    expect(probes).not.toContain('/data/Works_Test/DataBases/db_Secondary.json');
+  });
 });

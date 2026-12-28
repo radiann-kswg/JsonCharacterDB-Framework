@@ -44,8 +44,8 @@ CREATE TABLE IF NOT EXISTS records (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   work_key        TEXT    NOT NULL,                     -- '#Works_NumberTales'
   db_name         TEXT    NOT NULL,                     -- 'Primary'
-  idx_key         TEXT    NOT NULL DEFAULT 'Num',       -- 主インデックスフィールド（ドット記法可）
-  idx_value       TEXT,                                 -- 主インデックス値
+  idx_key         TEXT    NOT NULL DEFAULT 'Num',       -- 主インデックスフィールド（ネスト型 $IndexDef はルート名 'Card' 等）
+  idx_value       TEXT,                                 -- 主インデックス値（ネスト型は複合トークン 'Suit:Major,SuitNum:16'）
   is_private      INTEGER NOT NULL DEFAULT 0,           -- isPrivate フラグ
   searchable_text TEXT,                                 -- 全文検索用テキスト（JSON.stringify ベース）
   data_json       TEXT    NOT NULL                      -- レコード完全 JSON

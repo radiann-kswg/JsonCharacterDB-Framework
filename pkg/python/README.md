@@ -49,6 +49,9 @@ db = CreationsDBClient()
 # 任意のパスを明示する場合（必要に応じて）
 # db = CreationsDBClient('/path/to/100BeautiesLab_CreationsDB')
 
+# VarsDef/ の定義はメタ取得時に展開される
+rarity = db.get_meta()['General']['$VarsDef']['$EnumDef_Rarity']
+
 # 作品一覧
 works = db.list_works()
 print([w['Title_JP'] for w in works])

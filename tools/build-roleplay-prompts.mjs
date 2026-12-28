@@ -33,8 +33,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import CreationsDBClient from '../pkg/nodejs/index.mjs';
-import { renderTemplate, hasUnresolvedPlaceholders, applyFilter, normalizeEol, unwrapValueLike } from './roleplay/render.mjs';
-import { mergeByHeadings, diffSections } from './roleplay/sections.mjs';
+import { renderTemplate, hasUnresolvedPlaceholders, applyFilter, normalizeEol, unwrapValueLike, formatDialogueItem } from './roleplay/render.mjs';
+import { mergeByHeadings, diffSections, splitSections } from './roleplay/sections.mjs';
 // 符号化フィールドのデコードを Node 側でも使えるよう globalThis へ登録（UI と同一ロジック）
 import '../lib/wrapper-common.js';
 import '../lib/section-wrapper-common.js';
@@ -223,6 +223,28 @@ export function hasFilledConversationPattern(rec) {
 	return false;
 }
 
+/** 口調の説明にあると、台詞例が少ないとき AI が方言・語尾を強めて補いやすい語（#72） */
+const TONE_AMPLIFY_WORDS = ['方言', '訛', 'なまり', '語尾', '口癖', '崩'];
+
+/**
+ * 生成済みプロンプト（jp）の台詞例が少なく、口調が誇張されやすいかを判定する（#72）。
+ * 補完済みの台詞例を 1 要素 1 件で数える。台詞例 0〜2 件、または 4 件以下で口調の説明に
+ * `TONE_AMPLIFY_WORDS` があるときに警告内容を返す。警告だけで生成は止めない。
+ * @param {string} text - テンプレート展開直後のプロンプト
+ * @param {unknown} dialogueExamples - 生成に使った `ConversationPattern.DialogueExamples`
+ * @returns {{dialogues:number, words:string[]}|null}
+ */
+export function findThinDialogueWarning(text, dialogueExamples) {
+	const { sections } = splitSections(text);
+	const tone = sections.find(({ heading }) => /^## 「.*」の口調$/.test(heading))?.body ?? '';
+	const dialogues = Array.isArray(dialogueExamples)
+		? dialogueExamples.filter((item) => formatDialogueItem(item, 'jp')).length
+		: 0;
+	const words = TONE_AMPLIFY_WORDS.filter((w) => tone.includes(w));
+	if (dialogues <= 2 || (dialogues <= 4 && words.length)) return { dialogues, words };
+	return null;
+}
+
 /**
  * テンプレ先頭の設定ブロック（`<!-- 100bl:tpl ... -->`）を抽出し、本体から除去する。
  * @param {string} tpl
@@ -262,22 +284,28 @@ export function buildVars(record, ctx) {
 	// 対象コンテナは `$display.wrapper: "keyedDialogueSummary"` を宣言した `$Def_*` から自動収集し、
 	// 要素が持つキー項目（`$display.role: "dialogueKey"`）で突き合わせるため、
 	// ここに field 名ごとの分岐は持たない。`{{#each}}` から render.mjs 経由で呼ばれる。
-	vars.__dialogueKeyLabel = (() => {
-		const K = globalThis.KeyedDialogueRenderer;
-		if (!K) return null;
-		const containers = [globalMeta?.General?.$VarsDef, workMeta?.General?.$VarsDef]
+	const K = globalThis.KeyedDialogueRenderer;
+	const dialogueContainers = K
+		? [globalMeta?.General?.$VarsDef, workMeta?.General?.$VarsDef]
 			.filter((v) => v && typeof v === 'object')
 			.flatMap((varsDef) => Object.entries(varsDef))
 			.filter(([name, c]) => name.startsWith('$Def_') && c?.$display?.wrapper === K.WRAPPER_NAME)
-			.map(([, c]) => c);
-		if (!containers.length) return null;
+			.map(([, c]) => c)
+		: [];
+	const dialogueKeyNameOf = (container) => {
+		const entries = Array.isArray(container?.$DefType) ? container.$DefType : [];
+		return String(entries.find((e) => e?.$display?.role === 'dialogueKey')?.hashTag || '').trim();
+	};
+	// 本文の入っていない枠（`isBodylessDialogueItem()`）の判定をキー付き台詞リストに限るため、キー項目名を渡す
+	vars.__dialogueKeyNames = [...new Set(dialogueContainers.map(dialogueKeyNameOf).filter(Boolean))];
+	vars.__dialogueKeyLabel = (() => {
+		if (!dialogueContainers.length) return null;
 
 		return (item, itemLang) => {
 			if (!item || typeof item !== 'object' || Array.isArray(item)) return '';
 			const context = { workMeta, globalDefType: globalMeta, pageLang: itemLang || lang };
-			for (const container of containers) {
-				const entries = Array.isArray(container?.$DefType) ? container.$DefType : [];
-				const keyName = String(entries.find((e) => e?.$display?.role === 'dialogueKey')?.hashTag || '').trim();
+			for (const container of dialogueContainers) {
+				const keyName = dialogueKeyNameOf(container);
 				if (!keyName || !item[keyName]) continue;
 				const label = K.buildKeyLabel(item, container, context);
 				if (label) return label;
@@ -540,7 +568,7 @@ async function main() {
 				: args.check
 					? 'check'
 					: 'plan';
-	const report = { mode, lang, generated: [], unchanged: [], reconciled: [], adopted: [], noPrivate: 0, noCpSkip: 0, enriched: 0, errors: [] };
+	const report = { mode, lang, generated: [], unchanged: [], reconciled: [], adopted: [], noPrivate: 0, noCpSkip: 0, enriched: 0, errors: [], warnings: [] };
 	let exitCode = 0;
 
 	const worksList = await client.listWorks();
@@ -611,6 +639,10 @@ async function main() {
 					report.errors.push({ work: workShort, db: dbShort, id: String(idVal), type: 'unresolved', path: relOut });
 					exitCode = 1;
 					continue;
+				}
+				if (lang === 'jp') {
+					const thin = findThinDialogueWarning(gen.text, rec.ConversationPattern?.DialogueExamples);
+					if (thin) report.warnings.push({ work: workShort, db: dbShort, id: String(idVal), type: 'dialogue', path: relOut, ...thin });
 				}
 
 				// フェーズ3: .private/<id> の手書き実運用プロンプトを対象にした差分（--reconcile）/
@@ -701,6 +733,10 @@ async function main() {
 			console.log(`  ${g.wrote ? 'WROTE ' : 'PLAN  '}[${g.action}] ${g.path} (${g.bytes}B)`);
 			if (g.sections && g.sections.length) console.log(`         sections: ${g.sections.join(', ')}`);
 		}
+	}
+	for (const w of report.warnings) {
+		const why = w.words.length ? `、口調に「${w.words.join('・')}」` : '';
+		console.log(`  WARN[dialogue] ${w.work}/${w.db} ${w.id}: 台詞例 ${w.dialogues} 件${why}。台詞例の追加を検討してください`);
 	}
 	for (const e of report.errors) console.log(`  ERROR[${e.type}] ${e.work}/${e.db} ${e.id}: ${e.message || e.path}`);
 	console.log(`  report: ${path.relative(REPO_ROOT, reportPath).replace(/\\/g, '/')}`);

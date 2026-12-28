@@ -22,9 +22,10 @@
  * @version 1.1.0
  */
 
-import { existsSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
+import { readMetaSync } from "../../nodejs/vars-def.mjs";
 
 // D1 の is_private 列は Worker と同一ロジックで算出する必要があるため、
 // worker.js の実装をそのまま再利用する（ロジックの二重実装による乖離を避ける）
@@ -37,7 +38,8 @@ import {
   readJson,
   findJsonFiles,
   esc,
-  resolveIdxKey,
+  resolveIdxSpec,
+  buildIdxValue,
   getByPath,
   CONVENTIONAL_FILES,
   stripDbPrefix,
@@ -46,10 +48,12 @@ import {
   readWorkBaseFile,
   resolveDbBasePath,
   createD1Runner,
+  buildRecordInserts,
   WRANGLER_CMD,
   WRANGLER_BASE_ARGS,
   SPAWN_OPTS_BASE,
   invalidateAIImagePolicy,
+  sleepSync,
 } from "./migrate-common.mjs";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -76,7 +80,7 @@ const readWorkBase = (workDir, filename) => readWorkBaseFile(DATA_DIR, workDir, 
 // D1 投入ユーティリティ
 // ─────────────────────────────────────────────────────────────────────────────
 
-const { d1Execute, d1BatchInsert } = createD1Runner({
+const { d1Execute, d1ExecuteBatches, d1BatchInsert } = createD1Runner({
   repoRoot: REPO_ROOT,
   dbId: DB_ID,
   dryRun: DRY_RUN,
@@ -91,6 +95,22 @@ const { d1Execute, d1BatchInsert } = createD1Runner({
 const globalMeta = readJson(join(DATA_DIR, "db_meta.json")) ?? {};
 const creationWorks = globalMeta.CreationWorks ?? {};
 
+// Worker の /meta は R2 の内容を直接返す。公開前に全参照を検証し、従来形のメタを用意する。
+// 辞書の変更だけでもメタを再構成する。元ファイルには書き戻さない。
+const jsonFiles = D1_ONLY ? [] : findJsonFiles(DATA_DIR);
+const uploadSources = new Map();
+for (const file of jsonFiles) {
+  if (basename(file) !== "db_meta.json") continue;
+  const meta = readMetaSync(file);
+  if (!Object.keys(meta?.General?.$VarsDef ?? {}).length) continue;
+  const source = join(".cache", "migrate", relative(REPO_ROOT, file)).replace(/\\/g, "/");
+  if (!DRY_RUN) {
+    mkdirSync(dirname(join(REPO_ROOT, source)), { recursive: true });
+    writeFileSync(join(REPO_ROOT, source), JSON.stringify(meta), "utf8");
+  }
+  uploadSources.set(file, source);
+}
+
 // AI 向け許可表の再公開は addon-ai-tag の同期が完了した時点に限る。
 invalidateAIImagePolicy({ repoRoot: REPO_ROOT, bucket: BUCKET, dryRun: DRY_RUN });
 
@@ -104,19 +124,9 @@ const r2Failures = [];
 /** R2 API が返す一時エラー（500 等）に備えたリトライ回数 */
 const R2_MAX_ATTEMPTS = 3;
 
-/**
- * 同期的に指定ミリ秒だけ待つ（リトライのバックオフ用）。
- * migrate は逐次処理のスクリプトであり、await へ書き換えずに済ませるため Atomics.wait を使う。
- * @param {number} ms
- */
-function sleepSync(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
 if (!D1_ONLY) {
   console.log("\n[R2] data/** の JSON ファイルを R2 にアップロード...");
-  const jsonFiles = findJsonFiles(DATA_DIR);
-  console.log(`[R2] 対象ファイル数: ${jsonFiles.length}`);
+  console.log(`[R2] 対象ファイル数: ${jsonFiles.length} (辞書展開済みメタ: ${uploadSources.size})`);
 
   for (const filepath of jsonFiles) {
     const rel = relative(REPO_ROOT, filepath).replace(/\\/g, "/");  // R2 キー
@@ -138,7 +148,7 @@ if (!D1_ONLY) {
             ...WRANGLER_BASE_ARGS,
             "r2", "object", "put",
             `${BUCKET}/${rel}`,
-            "--file", rel,
+            "--file", uploadSources.get(filepath) ?? rel,
             "--content-type", "application/json",
             // wrangler v4 の r2 object put は既定でローカルシミュレータ (.wrangler/state) へ書き込む。
             // --remote が無いと本番バケットへ一切反映されないまま「成功」して終わる（実際に発生した）。
@@ -181,7 +191,7 @@ if (!D1_ONLY) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 if (!R2_ONLY) {
-  // records テーブルは AUTOINCREMENT で自然キーがないため、再投入前に全削除が必要。
+  // 元データから削除・変更された行や過去の重複を除くには --clean が必要。
   if (CLEAN) {
     console.log("\n[D1] 既存データをクリア...");
     d1Execute("clean/records", "DELETE FROM records;");
@@ -222,8 +232,10 @@ if (!R2_ONLY) {
     for (const [dbKey, dbInfo] of Object.entries(databases)) {
       const isHidden = dbInfo?.DB_Hidden ? 1 : 0;
       const layer    = dbInfo?.DB_Layer ?? "DataBases";
+      // カタログの日本語名は DB_Label_JP。DB_Label は旧形式の互換として読む
+      const label    = dbInfo?.DB_Label_JP || dbInfo?.DB_Label;
       dbsValues.push(
-        `(${esc(workKey)}, ${esc(dbKey)}, ${esc(dbInfo?.DB_Label)}, ${esc(dbInfo?.DB_Label_EN)}, ${esc(layer)}, ${isHidden})`
+        `(${esc(workKey)}, ${esc(dbKey)}, ${esc(label)}, ${esc(dbInfo?.DB_Label_EN)}, ${esc(layer)}, ${isHidden})`
       );
     }
   }
@@ -253,7 +265,7 @@ if (!R2_ONLY) {
 
     // 作品別 db_type.json から $IndexDef を読む
     const workType     = readWorkBase(workDir, "db_type.json") ?? {};
-    const defaultIdxKey = resolveIdxKey(workType.$IndexDef);
+    const defaultIdxSpec = resolveIdxSpec(workType.$IndexDef);
 
     for (const [dbKey, dbInfo] of Object.entries(databases)) {
       if (dbInfo?.DB_Hidden) continue;
@@ -287,12 +299,12 @@ if (!R2_ONLY) {
       }
 
       // 作品別 db_type.json の DB 固有 $IndexDef があれば優先
-      // 注意: resolveIdxKey() は indexDef が無くても既定値 "Num" を返すため、
-      // dbSpecificType が無いのに resolveIdxKey(undefined) を呼ぶと常に "Num" が
-      // 真値として確定してしまい defaultIdxKey に絶対フォールバックしない実バグがあった
-      // （ネスト型 $IndexDef を持つ作品の idx_key が常に誤って "Num" になっていた）。
+      // 注意: resolveIdxSpec() は indexDef が無くても既定値 "Num" を返すため、
+      // dbSpecificType が無いときに呼ぶと作品既定の $IndexDef へフォールバックしなくなる
+      // （ネスト型 $IndexDef を持つ作品の idx_key が常に誤って "Num" になっていた実バグ）。
       const dbSpecificType = workType[`$IndexDef_${dbNorm}`];
-      const idxKey = dbSpecificType ? resolveIdxKey(dbSpecificType) : defaultIdxKey;
+      const idxSpec = dbSpecificType ? resolveIdxSpec(dbSpecificType) : defaultIdxSpec;
+      const idxKey = idxSpec.idxKey;
 
       // is_private は _Commons / _Secondaries を適用「後」の値から判定する。
       // isPrivate は `_Secondaries[]._Commons.isPrivate: true` のようにシリーズ単位で
@@ -306,21 +318,17 @@ if (!R2_ONLY) {
         const rec          = records[i];
         const resolved     = resolvedRecords[i] ?? rec;
         const isPrivate    = isPublicRecord(resolved) ? 0 : 1;
-        const idxValue     = getByPath(rec, idxKey);
+        // ネスト型は子を並べた複合トークン（`LogicSeries:74x,Num:181`）。子 1 つだけでは一意にならない
+        const idxValue     = buildIdxValue(rec, idxSpec);
         const searchText   = rec?._enrichment?.searchableText ?? JSON.stringify(rec);
         const dataJson     = JSON.stringify(rec);
 
         recordValues.push(
-          `(${esc(workKey)}, ${esc(dbNorm)}, ${esc(idxKey)}, ${esc(String(idxValue ?? ""))}, ${isPrivate}, ${esc(searchText)}, ${esc(dataJson)})`
+          `(${esc(workKey)}, ${esc(dbNorm)}, ${esc(idxKey)}, ${esc(idxValue)}, ${isPrivate}, ${esc(searchText)}, ${esc(dataJson)})`
         );
       }
 
-      d1BatchInsert(
-        "records",
-        "work_key, db_name, idx_key, idx_value, is_private, searchable_text, data_json",
-        recordValues,
-        `records/${workDir}/${dbNorm}`
-      );
+      d1ExecuteBatches(buildRecordInserts(recordValues), `records/${workDir}/${dbNorm}`);
       totalRecords += records.length;
       console.log(`[D1] ${workKey}/${dbNorm}: ${records.length} 件`);
     }

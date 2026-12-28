@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readMetaSync } from '../pkg/nodejs/vars-def.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -34,7 +35,7 @@ describe('wrapper-common registry', () => {
 	it('resolves StoryEra / Era / Day wrappers from schema display metadata', () => {
 		const registry = globalThis.CharacterValueWrapperRegistry;
 		const globalTypeDef = loadJson('data/db_type.json');
-		const globalDefMeta = loadJson('data/db_meta.json');
+		const globalDefMeta = readMetaSync(join(repoRoot, 'data/db_meta.json'));
 
 		expect(registry.resolveWrapperName({
 			schemaType: '$Def_StoryEraCatalog|#Null',

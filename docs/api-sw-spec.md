@@ -37,11 +37,46 @@
 | GET      | `/api/v1/:work/:db/search?q=`    | D1 FTS5      | DB 内全文検索                                                      |
 | GET      | `/api/v1/:work/search?q=`        | D1 FTS5      | 作品横断全文検索                                                   |
 
+### VRM / GLB / MP4 の配信（`pkg/cloudflare/media.js`）
+
+同じ Worker が `/data/Works_<作品>/VRMs/*` と `/data/Works_<作品>/MP4s/*`（`wrangler.toml` の `routes`）も受け持つ。URL は GitHub Pages のときと同じで、ページ・Service Worker・JSON の変更は要らない。
+
+| 対象 | 応答 |
+| --- | --- |
+| `.vrm` / `.glb` | R2 に gzip 済みで置いた中身を `Content-Encoding: gzip` で返す。Range は扱わない |
+| `.mp4` | R2 から無圧縮で返す。単一範囲の Range（206 / 416）と `If-Range` に対応する |
+| R2 に無いもの・サムネイル（`.png`） | GitHub Pages へ渡す |
+| R2 の障害時 | 503（GitHub Pages に同じファイルがあれば、それを返す） |
+
+- `Cache-Control: public, max-age=600`。`If-None-Match` が一致すれば 304 を返す。
+- R2 から返すのは、この 2 フォルダの 3 種類の拡張子だけ。同じバケットの JSON（非公開レコードを含む）と AI 許可表は、このルートからは読めない。
+- CORS のヘッダーは付けない（GitHub Pages で配信していたときと同じ）。
+
 ### D1 スキーマ概要
 
 - `works`: 作品メタ（`key`, `title`, `title_en`, `summary`, `is_hidden`, `meta_json`）
 - `dbs`: DB メタ（`work_key`, `db_key`, `db_label`, `db_label_en`, `db_layer`, `is_hidden`）
 - `records`: レコード本体（`work_key`, `db_name`, `idx_key`, `idx_value`, `is_private`, `searchable_text`, `data_json`）
+  - フラット型 `$IndexDef` の DB: `idx_key` は主インデックス（`Num`）、`idx_value` はその値。
+  - ネスト型 `$IndexDef` の DB: `idx_key` はルート名（`Card` / `Logic`）、`idx_value` は `$slot` を除く子を宣言順に
+    `子:値` で並べた複合トークン（`LogicSeries:74x,Num:181`。値が空の子は省く）。子 1 つだけでは一意にならないため
+    （例: UnauthedLogica `#DB_PrimaryMobs7274` は全件が `LogicSeries: "74x"`）。生成は `scripts/migrate-common.mjs` の
+    `resolveIdxSpec()` / `buildIdxValue()`。値の `,` / `:` / `%` は `%2C` / `%3A` / `%25` にする（移行は止めない）。
+    子が配列なら要素 1 つのときその要素、`{ value }` なら `value` を使い、識別に使えない子（複数要素の配列など）は省く。
+  - 単件取得 `/records/:idx`:
+    - `:idx` が複合トークンとして読めるときは、指定した子がすべて一致する候補を DB 全体で数え、1 件に決まるときだけ返す
+      （`/records/Suit:Major,SuitNum:16`。キャラシート直リンクの複合インデックスと同じ書式）。複数一致は 409。
+      子の一部が空のレコードが完全一致しても優先しない。0 件なら `:` を含むフラット型の値として完全一致で引き直し、それもなければ 404。
+      値の区切り文字は `%2C` / `%3A` で書く（URL では `%252C` のように二重に表記する）。
+    - 複合トークンとして読めない値は `idx_key` / `idx_value` の完全一致で引く。見つからず `:` を含むとき（形式の崩れ・同じ子の重複指定）は 400。
+    - `?idxKey=<root>.<子>`（例: `?idxKey=Card.Num`）は値を子の値としてそのまま扱い（`:` を含んでも複合トークンと解釈しない）、
+      完全一致（旧形式の D1）か、その子 1 つの部分一致で引く（一意でなければ 409）。
+    - 索引の形は R2 の作品別 `db_type.json` の `$IndexDef_<Db>`（無ければ `$IndexDef`）で決める。フラット型の DB は
+      `:` を含む値も完全一致だけで引く（複合トークンとして解釈しない）。ネスト型の DB で `?idxKey=` にルート以外の名前を
+      付けたときは、その名前の完全一致だけで引く。typedef を読めない DB は従来の手順（複合 → 完全一致）で引く。
+    - ネスト型の DB で D1 に複合トークンの行が 1 件も無いとき（`addon-ai-tag` の同期が旧形式で書き戻した場合など）は、
+      D1 の公開行（`is_private = 0`）の `data_json` のルートの子を照合して同じ部分一致で引く（複数一致は 409。
+      R2 は読まないので、D1 の非公開化を迂回しない）。
 - `records_fts`: FTS5 仮想テーブル（`records` を content として外部コンテンツ。INSERT/DELETE/UPDATE トリガーで自動同期）
 
 スキーマ定義: `pkg/cloudflare/schema/d1-init.sql`
@@ -143,7 +178,9 @@
 `DataFetcher.beginRequestScope()` / `endRequestScope()` で挟んで実行します。
 このスコープが有効な間、**メタ・型・辞書 JSON の取得と `HEAD` による存在確認は同一パスにつき 1 回へ合流**します。
 
-- **対象**: パス末尾が `db_meta.json` / `db_type.json` のもの、および `/Dictionaries/` 配下（`DataFetcher._isMemoizableJsonPath()`）
+`listWorkDBs()` は DB 間で存在確認を並列に行い、応答順にかかわらずメタの宣言順で返します。各 DB 内は `DB_File`、既定名の順に調べ、最初に見つかった時点で止めます。公開候補が 0 件なら従来のファイル名も並列で探し、従来の列挙順で返します。この場合も、読み取れたメタで `DB_Hidden: true` または `#Loc_*` として除外した名前は探査しません。
+
+- **対象**は `db_meta.json` / `db_type.json` と `/Dictionaries/` / `/VarsDef/` 配下です。作品のカタログと辞書展開済みのメタも、同じリクエスト内でルート別に再利用します。一覧や公開判定などカタログだけで足りる処理では `{ catalogOnly: true }` を渡し、辞書の取得を省きます。
 - **非対象**: レコード本体（`db_*.json` / `ref_*.json` / `trans_*.json`）。
   `CommonsProcessor.applyCommonsToRecords()` はレコードを **in-place で書き換える**（`rec[k] = v`）ため、
   レコード配列を共有すると 2 番目以降の利用者が `_Commons` 適用済みの配列を受け取り、別 DB 文脈の値が混ざります
@@ -165,6 +202,8 @@
 > 同時に `ReferenceResolver.resolveAllInAny()` は、木に `#` 始まりキー × 文字列値の参照が無ければ
 > 深いコピーをせずそのまま返します（実データに該当キーは 0 件。await 付きの全フィールド再帰が CPU の主要コストでした）。
 > この 2 点で bootstrap の SW 内 CPU は約 1.0 秒 → 0.4 秒（Node 計測 1046 → 543ms）。
+> #119 の再計測では、参照先付き `_Jump` のない木は一括でコピーし、フィールドごとの非同期処理を省く。
+> `*_DBLink` の候補・bilingual wrapper のパス・summary 用 wrapper の選択は、同じ DB のレコード間で使い回す。
 
 ### 2.2 リクエストを跨いだフェッチの束ねと stale-while-revalidate（`DataFetcher._fetchTextShared`）
 
@@ -245,7 +284,7 @@ UI と enrich/search は、可能な限りこの `db_type.json($DefType)` に追
 
 - 作品別 `db_meta.json` は未整備の作品が存在します
 - そのため SW は `db_meta.json` 欠損を 500 エラーにせず、追加価値の処理だけをスキップして継続します
-- `Area` / `Belonging` のような共通辞書は `db_meta.json` 本体ではなく `Dictionaries/db_*.json` に分離でき、`DataFetcher.readGlobalMeta()` / `readWorkMeta()` が `General.$VarsDef` へ runtime 合流します
+- `DataFetcher.readGlobalMeta()` / `readWorkMeta()` は `General.$VarsDef` の `varsDefFile` を各ルートの `VarsDef/` から読み、`Dictionaries/dict_*.json` などの行辞書も合流します。各ファイルを並行取得し、同じ `compatListKey` の行は宣言順に連結します。ファイル配置は [schema/meta §3.4](./schema-meta-processing.md#34-varsdef) を参照してください。
 - `Databases.#DB_<DbName>` に `"DB_Hidden": true` を置くと、そのDB全体が API から非公開になります（後述の 5.3 を参照）
 
 ---
@@ -337,7 +376,7 @@ UI と enrich/search は、可能な限りこの `db_type.json($DefType)` に追
 
 `db_meta.json` の `Databases.#DB_<DbName>` に `"DB_Hidden": true` を設定すると、そのDB全体がAPIから非公開になります。
 
-DB 単位の AI 利用は `DB_Hidden` と `AI_Optout` のどちらかが `true` なら除外します。JSON 原本のアクセス権はリポジトリと静的配信先の設定で管理します。
+DB 単位の AI 利用は `DB_Hidden` と `AI_Optout` のどちらかが `true` なら除外します。`AI_Optout: null` は非推奨で、AI 利用は許可したまま公式デザイン参照の自動選定から外します（合成規則は [schema/meta 詳解](schema-meta-processing.md) の画像の AI 除外）。JSON 原本のアクセス権はリポジトリと静的配信先の設定で管理します。
 
 挙動:
 
@@ -454,7 +493,9 @@ DB全体の代表画像（`DB_Image`、§3.3/§5.2参照）も、この疑似作
   - `db_meta.json` に加えて `db_type.json($VarsDef)` 側の辞書も `General.$VarsDef` へ合成して返します
   - `db_type.json($DefType)` も併せて含みます（2026-07-01 修正）。フィールド名と `$dict` 名が異なる項目（例: `Belonging` フィールド → `Faction` 辞書）は、UI 側の辞書名解決（`findDictNameInSchema()`）が `$DefType` を必要とするため、これが欠けると当該フィールドが未翻訳のまま表示される不具合があった。
 
-特に enum/list 辞書は `db_meta.json` だけでなく `db_type.json($VarsDef)` にも分散し得るため、API/UI ともに両者の合成を前提にしています。
+enum/list 辞書は `db_meta.json` と `db_type.json($VarsDef)` の合成を前提にしています。Cloudflare では R2 投入時に `varsDefFile` の参照を展開し、従来のメタの形を維持します。
+
+SW の `GET /v1/layers/{References|Localization}/meta` は、選択した共通レイヤーの `db_meta.json` を辞書展開後の形で直接返します。両方に存在する `$EnumDef_Category` は混ぜません。対象外のレイヤーとメタ欠損は 404 です。
 
 ---
 
@@ -597,20 +638,24 @@ typedef 宣言だけだとグローバル宣言の全項目（`Summary_JP` / `Co
 
 サブフィールド（`$Def_DBCrossLinkPath`、`data/db_type.json` で宣言）:
 
-- `_DB`（必須・`#String`）: 参照先DB名。同一DB参照ならこの機構自体が不要なため、意味のあるデフォルト値が存在せず必須にしています
+- `_DB`（`#String|#Null`・`$fallbackFrom: "_Work"`）: 参照先DB名。同一DB参照ならこの機構自体が不要なため、意味のあるデフォルト値は無く、`_DB` か下記の読み替えのどちらかで必ず決まります
 - `_Work`（省略可・`#String|#Null`）: 参照先作品名。省略時は現在Workと同一（同一作品内DB跨ぎ参照）
+  - **`_DB` を省略して `_Work` だけを書いた場合**は、`_Work` の値を「現在Workの DB 名」として読みます（`_DB` の `$fallbackFrom`。2026-12-03 追加）。例: `{ "_Work": "PrimaryMobs7274", "_IsoPath": ... }` は現在作品の `#DB_PrimaryMobs7274` を指します
+  - `#Works_` / `Works_` で始まる値は作品名の書式なので読み替えず、解決しません（DB が決まらないため）
+  - 読み替えた DB が現在作品の `db_meta.json`（`Databases`）に無ければ解決しません。作品名の書き間違いを DB として扱わないためです
 - `_Field`（省略可・`#String|#Null`）: 参照先の画像フィールド名（folderHint 解決にのみ使用）。省略時は `_DBCrossLinkPath` が出現しているフィールド自身と同名
-- `_IsoPath`（必須・`#PNGFilePath`）: 参照先フォルダからの相対パス（単一パス固定）
+- `_IsoPath`（必須・`#PNGFilePath|#PNGFilePath[]`）: 参照先フォルダからの相対パス。**配列にすると 1 つのラッパーで複数の画像を指せます**（2026-12-03 追加）。空要素は無視し、1 件も残らなければ解決しません
 
 解決の流れと安全策:
 
 1. `_Field`（またはデフォルト値）が、参照先Workの実効スキーマ（グローバル + 参照先Workの `db_type.json`）で画像型として宣言されている場合のみ解決します。未宣言なら解決しません（安全側フェイルクローズ）
 2. 参照先Workが `Works_Hidden: true`（§5.4）、または参照先DBが参照先Workの `db_meta.json` で `DB_Hidden: true`（§5.3）の場合は解決しません。`_DBCrossLinkPath` はレコードを介さない直接パス参照のため `isPrivate` のようなレコード単位の制御は適用できませんが、Work/DB単位の完全非公開制御だけは同じ強度で尊重します
-3. 連鎖は禁止です。`_IsoPath` は常に単一の文字列であり、対象レコードを介さないため、解決結果が更に `_DBCrossLinkPath` になることは構造上ありません
+3. 連鎖は禁止です。`_IsoPath` は文字列（または文字列の配列）であり、対象レコードを介さないため、解決結果が更に `_DBCrossLinkPath` になることは構造上ありません
 
 出力への反映:
 
 - `_DBCrossLinkPath` の解決結果は `_enrichment.images`（§7）へ**追記のみ**され、`Images.*` の生値（ラッパーオブジェクトそのもの）は書き換えません（`ImageProcessor` の非破壊方針を踏襲）
+- `_IsoPath` が配列のときは 1 パスにつき 1 件を追記し、`path` は `Images.<field>[i]._DBCrossLinkPath._IsoPath[j]` の形で元の配列位置を指します（元レコードをこのパスでたどると該当要素に着きます。空要素を除いても添字は元の位置のまま）。キャラシートのギャラリーも 1 パスにつき 1 枚を並べます
 - `_DBLink` の「別DBからは画像フィールドを埋めない」ルール（本節冒頭の重要ルール、§8 実装上は `allowImages` ゲート）とは無関係の別機構です。`_DBLink` による自動穴埋めが画像を対象外とするルールは変更していません。`_DBCrossLinkPath` は画像パスを明示的に参照するための、意図的な別の opt-in 手段です
 
 ---

@@ -116,7 +116,7 @@ EN 対応: `~-kun`、`~-san`、`~-dono`、`~-senpai`、`~-chan`（チルダは E
 
 ### 1-7. 非公開・不明値（hideText）
 
-フィールドが非公開・未設定・不明な場合の定型値（`data/db_type.json > $VarsDef > #List_hideText` 定義）:
+フィールドが非公開・未設定・不明な場合の定型値は `#List_hideText`（[`data/VarsDef/dict_hideText.json`](../data/VarsDef/dict_hideText.json)）に定義します。
 
 | JP（使用値） | EN |
 |------------|-----|
@@ -289,6 +289,8 @@ FL 作品の特定の Dealer（錦野舞・錦野歌嫁）への呼称。
 EN での対応:
 - `（※検閲で削除されている…）` → `(* censored...)`
 - その他の括弧補足 → 前後の文脈に合わせて英訳
+
+**性別が定まらない相手の続柄**（2026-12-03）: 相手の性別が不定のときは、`弟[妹]` のような角括弧の併記を使わず、`弟/妹`（スラッシュ併記）か、性別を問わない語で書く。EN は `sibling` と `ze/zir` を使う（`docs/localization-en-rules.md` §1-1）。
 
 ---
 

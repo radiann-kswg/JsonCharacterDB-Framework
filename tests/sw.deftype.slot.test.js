@@ -16,6 +16,7 @@
  * - Service Worker 自体は起動せず、`TypeDefUtils` を直接呼びます。
  */
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 // data-common.js はブラウザ/SW向けにグローバル公開する設計だが、Node でも評価可能
 import '../lib/data-common.js';
@@ -219,6 +220,21 @@ describe('TypeDefUtils.mergeDefTypes() — $slot マーカー宣言時', () => {
       'VRMs',
       'FormalName_JP',
     ]);
+  });
+
+  it('実スキーマで VRMs / MP4s が Images 系の直後に並ぶ', () => {
+    const load = (rel) => JSON.parse(readFileSync(new URL(`../data/${rel}`, import.meta.url), 'utf-8'));
+    const layouts = load('db_meta.json').CreationWorks;
+    const after = (work) => {
+      const merged = tags(
+        TypeDefUtils.mergeDefTypes(load('db_type.json'), load(`Works_${work}/DataBases/db_type.json`), {
+          detailLayout: layouts[`#Works_${work}`].$DetailLayout,
+        }),
+      );
+      return merged.slice(merged.indexOf('Images_Credits') + 1, merged.indexOf('AI_Optout'));
+    };
+    expect(after('NumberTales')).toEqual(['VRMs']);
+    expect(after('UnauthedLogica')).toEqual(['VRMs', 'MP4s']);
   });
 
   it('$slotExpand の展開先に作品側の同名宣言があれば作品側を採る', () => {

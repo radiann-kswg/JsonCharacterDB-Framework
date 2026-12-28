@@ -36,6 +36,9 @@ const repoRoot = join(__dirname, 'submodules/100BeautiesLab_CreationsDB');
 
 const db = new CreationsDBClient(repoRoot);
 
+// index.mjs と同じ場所の vars-def.mjs が VarsDef/ のファイルを展開する
+const rarity = (await db.getMeta()).General.$VarsDef.$EnumDef_Rarity;
+
 // 作品一覧を取得
 const works = await db.listWorks();
 console.log(works.map(w => w.Title_JP));

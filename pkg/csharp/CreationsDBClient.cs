@@ -544,12 +544,31 @@ namespace CreationsDB
             return (meta, vars);
         }
 
-        /// <summary>vars を meta.General.$VarsDef へ合流したオブジェクトを返す</summary>
-        internal static JObj MergeMetaWithVars(JObj meta, Dictionary<string, JNode> vars, JObj dictMeta)
+        /// <summary>フィールド別定義を復元して行辞書を合流。欠損時は該当定義だけを省く。</summary>
+        private static async Task<JObj> ReadMetaDictionariesAsync(FsFetcher fetcher, JObj meta, string basePath)
         {
+            var (dictMeta, vars) = await ReadDictionaryBundleAsync(fetcher, $"{basePath}/Dictionaries");
             var result = (JObj)meta.DeepClone();
             var general = Utils.TryGetObject(result, "General") ?? new JObj();
             var metaVars = Utils.TryGetObject(general, "$VarsDef") ?? new JObj();
+
+            // 列挙は元のメタ、値の置き換えは複製側に限定する。
+            var declarations = Utils.TryGetObject(Utils.TryGetObject(meta, "General"), "$VarsDef");
+            foreach (var entry in declarations ?? new JObj())
+            {
+                if (entry.Value is not JObj reference || !reference.ContainsKey("varsDefFile")) continue;
+                var file = Utils.GetString(reference, "varsDefFile");
+                JNode? body = null;
+                if (file != null && Regex.IsMatch(file, @"\A[A-Za-z0-9_]+\.json\z"))
+                {
+                    var path = $"{basePath}/VarsDef/{file}";
+                    body = entry.Key.StartsWith("#List_", StringComparison.Ordinal)
+                        ? await fetcher.ReadArrayAsync(path)
+                        : await fetcher.ReadObjectAsync(path);
+                }
+                if (body == null) metaVars.Remove(entry.Key);
+                else metaVars[entry.Key] = body;
+            }
 
             foreach (var kv in vars)
                 metaVars[kv.Key] = kv.Value?.DeepClone();
@@ -573,8 +592,7 @@ namespace CreationsDB
         public static async Task<JObj> ReadGlobalMetaAsync(FsFetcher fetcher)
         {
             var meta = await fetcher.RequireObjectAsync("/data/db_meta.json");
-            var (dictMeta, vars) = await ReadDictionaryBundleAsync(fetcher, "/data/Dictionaries");
-            return MergeMetaWithVars(meta, vars, dictMeta);
+            return await ReadMetaDictionariesAsync(fetcher, meta, "/data");
         }
 
         /// <summary>
@@ -600,8 +618,7 @@ namespace CreationsDB
         {
             var meta = await FetchWorkBaseMetaAsync(fetcher, workDir);
             if (meta == null) return null; // メタは追加価値レイヤー。欠損時も DB 取得は継続させる
-            var (dictMeta, vars) = await ReadDictionaryBundleAsync(fetcher, $"/data/{workDir}/Dictionaries");
-            return MergeMetaWithVars(meta, vars, dictMeta);
+            return await ReadMetaDictionariesAsync(fetcher, meta, $"/data/{workDir}");
         }
     }
 
@@ -877,7 +894,7 @@ namespace CreationsDB
                 throw new ArgumentException($"Invalid dbName: {dbName}");
             var key = Utils.Capitalize(norm);
 
-            var workMeta = await MetaReader.ReadWorkMetaAsync(fetcher, workDir);
+            var workMeta = await MetaReader.FetchWorkBaseMetaAsync(fetcher, workDir);
             var databases = Utils.TryGetObject(workMeta, "Databases");
             var (metaKey, dbEntry) = Utils.FindMetaDbEntry(databases, key);
 
@@ -1018,7 +1035,7 @@ namespace CreationsDB
         /// <summary>作品一覧を取得。Works_Hidden: true の作品は除外される。</summary>
         public async Task<IReadOnlyList<WorkInfo>> ListWorksAsync()
         {
-            var globalMeta = await MetaReader.ReadGlobalMetaAsync(_fetcher);
+            var globalMeta = await _fetcher.RequireObjectAsync("/data/db_meta.json");
             var creationWorks = Utils.TryGetObject(globalMeta, "CreationWorks");
             if (creationWorks == null) return Array.Empty<WorkInfo>();
 
@@ -1068,7 +1085,7 @@ namespace CreationsDB
         {
             var key = await RequireVisibleWorkAsync(workId);
             var workDir = await _workDirs.ResolveAsync(key);
-            var workMeta = await MetaReader.ReadWorkMetaAsync(_fetcher, workDir);
+            var workMeta = await MetaReader.FetchWorkBaseMetaAsync(_fetcher, workDir);
             var databases = Utils.TryGetObject(workMeta, "Databases");
 
             var result = new List<DbInfo>();

@@ -184,6 +184,7 @@ Node.js / Python / C# の 3 クライアントは同じ API サーフェスを�
 | `Works_Dir` / `Works_Shared`           | 共通資料の疑似作品（`#Works_CommonReferences` → `data/References/`）の解決                |
 | レイヤー畳み込み                       | `DB_Layer` が物理ディレクトリ名と同名の場合に二重パスを避ける                             |
 | root フォールバック                    | `DataBases/` を持たない作品の `db_meta.json` / `db_type.json` を直下から読む              |
+| `General.$VarsDef` の `varsDefFile` | メタ取得時に各ルート直下の `VarsDef/` から展開し、行辞書を合流する。一覧・レコード取得では辞書の展開を省く |
 | `$IndexDef` / `$IndexDef_<DbNorm>`     | インデックスキーをスキーマから解決（DB 単位の上書きを含む）                              |
 | `DB_Label` / `DB_Label_EN` / `DB_Image` | DB カタログ情報の pass-through                                                           |
 | 旧作品名エイリアス                     | `Proxies` → `Works_DestinyFoxRecords`（ディレクトリ解決のみ読み替え）                    |
@@ -194,7 +195,7 @@ Node.js / Python / C# の 3 クライアントは同じ API サーフェスを�
 | 機構                | 備考                                                                     |
 | ------------------- | ------------------------------------------------------------------------ |
 | `_DBLink` / `_Jump` | 参照解決 enrich。Cloudflare Workers 版も同様に未対応（次フェーズ）        |
-| `_DBCrossLinkPath`  | 画像パスの DB/Work 横断参照。UI 層で解決するため FS クライアントでは不要 |
+| `_DBCrossLinkPath`  | 画像パスの DB/Work 横断参照。UI 層で解決するため FS クライアントでは不要（読み方だけが要るツールは `pkg/ai-image-policy.mjs` の `parseDbCrossLinkPath` を使う） |
 
 ### インデックスキーのスキーマ駆動解決
 

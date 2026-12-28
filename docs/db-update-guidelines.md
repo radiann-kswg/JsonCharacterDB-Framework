@@ -191,7 +191,7 @@ npm run dict:export-enums:prune
 
 ### 4.3 enum/list の「表示名辞書（JP/EN）」
 
-`$VarsDef` に enum/list の辞書を定義し、UI が raw 値（英語コード等）から日本語表示名へ解決できるようにします。
+`General.$VarsDef` に辞書を登録し、UI が英語コード等から日本語表示名へ解決できるようにします。既存の辞書は `varsDefFile` が指す JSON を編集します。追加時は各ルートの `VarsDef/` に本体を置き、メタにはファイル名だけを宣言します。作品の `VarsDef/` は `DataBases/` と同じ階層です。[命名と配置](./schema-meta-processing.md#34-varsdef) を参照してください。
 
 - enum（例: `GenderType`）: `General.$VarsDef.$EnumDef_GenderType`
 - list（例: `RaceType`）: `General.$VarsDef.#List_RaceType`
@@ -276,6 +276,7 @@ npm run dict:export-enums:prune
 - DB 個別画像は `Images/DB_<DbName>/`、References 画像は `Images/Ref_<RefName>/`、作品共通画像は `Images/General/` を使います
 - 画像の抽出/表示は `db_type.json` の `$image` 定義や型定義を参照します
 - 画像を増やすだけであれば、必ずしも `db_meta.json` 更新は不要です（ただし型定義の設計次第）
+- 別 DB の画像を同じキャラクターの画像として並べるときは `_DBCrossLinkPath` を使います。同じ作品の別 DB なら `{ "_DBCrossLinkPath": { "_Work": "PrimaryMobs7274", "_Field": "comics_PNGPath", "_IsoPath": ["cmc_01-001", "cmc_01-002"] } }` のように `_DB` を省いて `_Work` に DB 名を書く形と、`_IsoPath` を配列にして 1 つのラッパーで複数枚を指す形も読めます（`docs/api-sw-spec.md` §8.3）
 
 ### 7.1 NumberTales の完成イラストを公開するとき
 
@@ -337,6 +338,6 @@ python -m http.server 5500
 
 - データ更新だけで完結するか（UI/SW 変更が必要か）
 - `db_*.json` と `db_type.json` の整合が取れている
-- enum/list 辞書が必要なら `db_meta.json($VarsDef)` を更新している
+- enum/list 辞書が必要なら `db_meta.json(General.$VarsDef)` の宣言と `VarsDef/` の実ファイルが対応している
 - `npm test` が通っている
 - 重要な仕様変更の場合は `CHANGELOG.md` を更新している

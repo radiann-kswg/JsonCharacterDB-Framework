@@ -15,6 +15,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { globSync } from 'glob';
+import { readMetaSync } from '../pkg/nodejs/vars-def.mjs';
 import {
 	normalizeDictCell,
 	getWorksCode,
@@ -120,6 +121,17 @@ describe('buildBadgeBody', () => {
 		// SuitNum が無いので Num が使われる（Dealer の 79 / 80 を区別できる）
 		expect(buildBadgeBody({ Suit: 'Dealer', Num: '79' }, cardIndexDef, suitLookup)).toBe('D79');
 		expect(buildBadgeBody({ Suit: 'Dealer', Num: '80' }, cardIndexDef, suitLookup)).toBe('D80');
+	});
+
+	it('`whenNotPrefixOf` は相手の値がその値で始まるときだけ省かれる', () => {
+		// アンオースドロジカ（汎用オートマトン）の実宣言で確かめる
+		const def = resolveIndexDef(readJson('data/Works_UnauthedLogica/DataBases/db_type.json'), 'PrimaryMobs7274');
+		expect(buildBadgeBody({ LogicSeries: '40', Num: 4001 }, def)).toBe('4001');
+		expect(buildBadgeBody({ LogicSeries: '40', Num: '40106' }, def)).toBe('40106');
+		expect(buildBadgeBody({ LogicSeries: '45', Num: '4511' }, def)).toBe('4511');
+		expect(buildBadgeBody({ LogicSeries: '74x', Num: '181' }, def)).toBe('74x181');
+		expect(buildBadgeBody({ LogicSeries: 'K155', Num: 'ID1' }, def)).toBe('K155ID1');
+		expect(buildBadgeBody({ LogicSeries: '40' }, def)).toBe('40');
 	});
 
 	it('辞書行が無い値は生値へフォールバックする', () => {
@@ -268,7 +280,7 @@ function loadVarsDef(workDir) {
 		const abs = path.resolve(repoRoot, p);
 		if (!existsSync(abs)) continue;
 		let doc;
-		try { doc = JSON.parse(readFileSync(abs, 'utf-8')); } catch { continue; }
+		try { doc = p.endsWith('/db_meta.json') ? readMetaSync(abs) : JSON.parse(readFileSync(abs, 'utf-8')); } catch { continue; }
 		for (const src of [doc?.General?.$VarsDef, doc?.$VarsDef, doc?.General?.$VersDef, doc?.$VersDef]) {
 			if (!src || typeof src !== 'object') continue;
 			for (const [k, v] of Object.entries(src)) {

@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readMetaSync } from '../pkg/nodejs/vars-def.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -17,7 +18,7 @@ function load(file) {
 describe('catalog meta schema declarations', () => {
   it('global db_type declares work and database catalog meta definitions', () => {
     const dbType = load('data/db_type.json');
-    const dbMeta = load('data/db_meta.json');
+    const dbMeta = readMetaSync(join(repoRoot, 'data/db_meta.json'));
     const storyEra = dbType?.$MetaType?.$Def_StoryEra?.$DefType;
     const storyEraCatalog = dbType?.$MetaType?.$Def_StoryEraCatalog?.$DefType;
 

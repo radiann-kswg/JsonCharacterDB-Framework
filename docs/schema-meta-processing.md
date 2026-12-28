@@ -185,7 +185,7 @@
   - 数値
 - `#String_withAbout`, `#Summary_withAbout`, `#Dialogue_withAbout`
   - `value` と `about_JP/about_EN/about` を持つ補足付き値
-- `$Def_TouchReaction`, `$Def_MotifCommentary`
+- `$Def_TouchReaction`, `$Def_MotifCommentary`, `$Def_SceneLine`
   - **キー付き台詞リスト**。`#Dialogue_bilingual` に「辞書コードのキー項目」を足した形（`{ Action, value_JP, value_EN, about_JP, about_EN }` / `{ Topic, TopicValue, value_JP, … }`）。Bot など外部クライアントがキーで安定して引けるよう、キー項目は生の日本語文字列ではなく `#ListIndex` ＋ `$dict` の辞書コードで持つ。表示は `keyedDialogueSummary` wrapper が `キー：台詞（補足）` へ整形する（`docs/wrapper-summary-registry.md`）
 - **`_JP` / `_EN` 分離フィールドの参照**
   - 参照側（`_Jump` の `hashTag`、`_Search` の `hashTag`）は `TypeDefUtils.expandLangAliasCandidates()` で
@@ -222,8 +222,10 @@
 - 辞書ファイルの場所は `Dictionaries/db_meta.json` の `#Dict_*` エントリの `dictFile`（`Dictionaries/` からの相対パス）で宣言でき、未宣言なら `dict_<辞書名>.json` です。同じフィールド向けの辞書が複数ある場合はサブフォルダへまとめます（例: `Class` 用 12 本 → `data/Dictionaries/Class/dict_*.json` + `"dictFile": "Class/dict_Mikhail.json"`。2026-11-15）。SW（`readDictionaryBundle`）/ UI（`pages/characters.js`）/ `pkg/` の Node.js・Python・C# クライアントが同じ規則で読みます。
 - runtime 合流時には `#Dict_*` を正としつつ、既存実装の互換用に `#List_*` も同じ内容で補完します。
 - `#PNGFileName` / `#PNGFilePath` 系フィールドは `$subfolder`（2026-07-10 新設）で画像フォルダの相対パスを明示宣言できます（例: `"$subfolder": "attr/tailsUnit"` → `Images/DB_<DbName>/attr/tailsUnit/`）。未指定の場合は従来通り `TypeDefUtils.inferFolderHintFromKey()` がフィールド名の `_PNG` 接頭辞から推測しますが、`$subfolder` を宣言すればそちらが優先されます。同じ親フォルダ配下を参照フィールドごとにサブフォルダで分けたい場合（`attr/tailsUnit`, `attr/earShape` のように）に使います。
-- `#PNGFilePath` / `#PNGFileName` フィールドの値としてDB/Work横断で他の画像フォルダを参照したい場合は、`$Def_DBCrossLinkPath`（2026-07-11 新設、`data/db_type.json` グローバル宣言）を使います。従来の `../../DB_SemiPrimary/...` のような手書き相対パス（ブラウザのURL正規化に依存した非公式な回避策）を廃止し、`{ "_DBCrossLinkPath": { "_DB": "SemiPrimary", "_IsoPath": "..." } }` の形で宣言的に参照します。`_DBLink`（レコード参照機構）とは異なり対象レコードの検索を行わない、パス参照専用の軽量な機構です。詳細は `docs/api-sw-spec.md` §8.3 を参照してください。
-- `#VRMFilePath`（2026-07-12 新設、NumberTales `VRMs.corefolder_VRMPath` で使用）は画像ではなく VRM 3Dモデルを指す型です。値の規約は `#PNGFilePath`（フォルダ/拡張子なしファイル名、例: `"16/vrm_corefolder16"`）と同じですが、`Images/` ではなく `VRMs/DB_<DbName>/<category>/` 配下（例: `VRMs/DB_Primary/corefolder/16/vrm_corefolder16.vrm` + 同名 `.png` サムネイル）を指します。`ImageProcessor`/`TypeDefUtils.looksImageType()`/`_enrichment.images` には一切乗らず、`lib/section-renders/vrmViewer.js`（`$display.sectionWrapper: "vrmViewerSection"`）が `helpers.buildVrmAssetUrl`（`pages/characters.js`）経由で独立に解決・表示します。バイナリ資産の種別ごとに専用の型 + section-renderer + URLヘルパーを用意し、既存の画像パイプラインを流用・分岐で汚さない、という今回確立したパターンです。詳細は `docs/wrapper-summary-registry.md` の `vrmViewerSection` を参照してください。
+- `#PNGFilePath` / `#PNGFileName` フィールドの値としてDB/Work横断で他の画像フォルダを参照したい場合は、`$Def_DBCrossLinkPath`（2026-07-11 新設、`data/db_type.json` グローバル宣言）を使います。従来の `../../DB_SemiPrimary/...` のような手書き相対パス（ブラウザのURL正規化に依存した非公式な回避策）を廃止し、`{ "_DBCrossLinkPath": { "_DB": "SemiPrimary", "_IsoPath": "..." } }` の形で宣言的に参照します。`_DBLink`（レコード参照機構）とは異なり対象レコードの検索を行わない、パス参照専用の軽量な機構です。`_IsoPath` は配列でも書け（`#PNGFilePath|#PNGFilePath[]`）、`_DB` を省略して `_Work` だけを書くと現在作品の DB 名として読みます（`_DB` の `$fallbackFrom: "_Work"`。`Works_` 始まりの値は読み替えない）。この読み方は typedef の宣言を正とし、クライアント（`lib/section-renders/dbcrosslinkpath.js`）・SW（`lib/data-common.js`）・Node（`pkg/ai-image-policy.mjs` の `parseDbCrossLinkPath`）が同じ規則で実装しています（一致は `tests/enrich.dbcrosslinkpath.test.js` が守る）。詳細は `docs/api-sw-spec.md` §8.3 を参照してください。
+- `#VRMFilePath` は VRM 3D モデルを指す型です。値の形式は `#PNGFilePath` と同じで、`VRMs.<category>_VRMPath` には `VRMs/DB_<DbName>/<category>/` からの相対パスを拡張子なしで指定します。同じ場所に `.vrm` 本体と同名の `.png` サムネイルを置きます。`lib/section-renders/vrmViewer.js`（`$display.sectionWrapper: "vrmViewerSection"`）がフィールド名からカテゴリを取り出し、`helpers.buildVrmAssetUrl`（`pages/characters.js`）でパスを解決します。`ImageProcessor` / `TypeDefUtils.looksImageType()` / `_enrichment.images` を経由せず、専用型・セクションレンダラー・URL ヘルパーで表示します。`.vrm` に glTF のアニメーションが入っていれば、ビューアが再生操作を出します（データ側の宣言は不要）。VRM にできないモデル（複数機体の合体モーションなど）は、値の末尾に `.glb` を付けると glTF バイナリとして読みます（サムネイルは同名の `.png`）。詳細は `docs/wrapper-summary-registry.md` の `vrmViewerSection` を参照してください。
+  - NumberTales では `corefolder_VRMPath` が `corefolder/`、`corefolderWip_VRMPath` が `corefolderWip/` を参照します。たとえば Primary DB の `corefolderWip_VRMPath` に `"5/vrm_NTS-5-corefolder-wip"` を入れると、`VRMs/DB_Primary/corefolderWip/5/` の本体とサムネイルを参照します。制作途中のカテゴリには `isWIP: true`、`isAIGeneration: true`、`AI_Optout: true`（AI 利用から除外）を宣言しています。
+- `#MP4FilePath`（2026-12-25 新設）は動画（MP4）を指す型です。`MP4s.<category>_MP4Path` に `MP4s/DB_<DbName>/<category>/` からの相対パスを拡張子なしで書きます（例: `transform_MP4Path` の `"7274IS05/mv_transformUAL-74x05"` → `MP4s/DB_PrimaryMobs7274/transform/7274IS05/mv_transformUAL-74x05.mp4`）。`lib/section-renders/mp4Player.js`（`$display.sectionWrapper: "mp4PlayerSection"`）がブラウザ標準のプレーヤーで表示します。サムネイル画像は不要です。ループ再生の指定は §4.5 の「動画のループ再生」を参照してください。
 
 ### 3.3 `$display`
 
@@ -233,11 +235,13 @@
 
 - `section`
   - `basic/profile/spec/images/other`
+- `placement`
+  - `"images"` のとき、`$DetailLayout.subFields` の項目を右の本文ではなく左の画像欄（ギャラリーの下）に、畳まずに表示する。現在は `VRMs` / `MP4s` が宣言。`section: "images"` は `$slot: "#Images"` に拾われてフィールド順が変わるため、置き場所だけを変えるときはこちらを使う
 - `unit`
   - 単位表示
 - `role`
   - wrapper formatter が子要素を意味単位で読むための役割名
-  - 例: `factionCode`（辞書コードを持つ主要素）/ `dialogueKey`（台詞リストのキー項目。`$dict` で辞書名を宣言）/ `dialogueKeyValue`（キーへ連結する数値・識別子。`ライフパス` ＋ `3` → `ライフパス3`）
+  - 例: `factionCode`（辞書コードを持つ主要素）/ `dialogueKey`（台詞リストのキー項目。`$dict` で辞書名を宣言）/ `dialogueKeyValue`（キーへ連結する数値・識別子。`ライフパス` ＋ `3` → `ライフパス3`） / `dialogueRank`（キーの後ろへ付ける評価。`ライフパス3［S］`） / `dialogueSpeaker`（会話シーンの話し手。`$Def_DBLinkRef` の `label_*` を接頭辞にする）
 - `auto:false`
   - 自動表示から除外
 - `aliasOf`
@@ -278,9 +282,30 @@
 
 ### 3.4 `$VarsDef`
 
-`$VarsDef` は enum/list 辞書です。`db_meta.json(General.$VarsDef)` だけでなく `db_type.json($VarsDef)` 側にも置けます。
+`$VarsDef` は列挙値・リスト・構造型の定義をまとめます。`db_meta.json` の `General.$VarsDef` は宣言順の索引です。各ファイルの最上位に、キーの値だった配列またはオブジェクトをそのまま置きます。
 
-よくある形:
+```json
+{
+  "$Def_Day": { "varsDefFile": "def_Day.json" },
+  "$EnumDef_Rarity": { "varsDefFile": "enum_Rarity.json" },
+  "#List_OriginLang": { "varsDefFile": "dict_OriginLang.json" }
+}
+```
+
+| 宣言元 | ファイルの置き場所 |
+| --- | --- |
+| `data/db_meta.json` | `data/VarsDef/` |
+| `data/Works_*/DataBases/db_meta.json` | `data/Works_*/VarsDef/` |
+| `data/References/db_meta.json` | `data/References/VarsDef/` |
+| `data/Localization/db_meta.json` | `data/Localization/VarsDef/` |
+
+`varsDefFile` は英数字・アンダースコアと拡張子 `.json` だけのファイル名です。接頭辞は `$Def_*` が `def_`、`$EnumDef_*` が `enum_`、`#List_*` と `$EnumLink_*` が `dict_` です。ローダーは宣言したファイルを各ルートの `VarsDef/` から読み、同名のファイルも作品・レイヤー別に扱います。`Dictionaries/db_meta.json` の行辞書には従来の `dictFile` を使います。
+
+SW と各クライアントのメタ取得では、読み込めない定義や型の違う定義だけを省きます。編集ツールと R2 投入前の検証には `pkg/nodejs/vars-def.mjs` の `readMetaSync()` を使い、参照不備はエラーにします。従来のインライン値も読み取れます。`db_type.json` 側の `$VarsDef` の書式と合流順は変わりません。
+
+キャラシートで `$EnumDef_Rarity,$EnumLink` のように型を宣言した子要素は、`$display.enumLinkKey` を優先します。子の名前が列挙型名と同じときは、その親のフィールド名で作品のリンク辞書を探します。たとえば `ExistingRarity.Rarity` は `$EnumLink_ExistingRarity` が対象です。該当する定義がなければ列挙型名のリンク辞書も探し、対応コードがなければ共通の列挙ラベルを使います。
+
+展開後の例を示します。
 
 ```json
 "$VarsDef": {
@@ -324,7 +349,7 @@
   ```
 - `scopeField` の値は、**対象フィールドの型に合わせた構造化形式**（`Belonging` が `$Def_Faction[]` なら `{ "Faction": "…" }`）を正とします。スカラー文字列（`"Belonging": "シンフォニー.XVI"`）も引き続き読めます（作品別 `Dictionaries/db_meta.json` の既存宣言向け）。比較時はレコード側・辞書行側の双方を配下のスカラーへ展開して突き合わせるため（`lib/basic-renders/type-common.js` の `scopeValueCandidates()`）、どちらの形式でも同じ行に解決されます。構造化値に複数のスカラーが含まれる場合は、そのすべてがレコード側に含まれることを要求します。
 - `scopeField.Belonging` に書く値は、グローバル辞書 `dict_Faction.json` の `Faction` と**同じ文字列**にしてください（表記ゆれ・異体字（例: 錬 / 練）があると一致せず、その辞書の全行が解決されません）。
-- 辞書本体（`dict_*.json`）側には行ごとにタグを書きません。`scopeField` の内容は、読み込み時（`lib/sw-common.js` の `readDictionaryBundle()` / `pages/characters.js` の `fetchDirectDictionaryBundle()` / テストの `loadDictionaryBundle()`）に辞書の全行へ自動合成されます（行が同名キーを既に持つ場合は行の値を優先）。
+- 辞書本体（`dict_*.json`）側には行ごとにタグを書きません。`lib/sw-common.js` の `readDictionaryBundle()` が `scopeField` を全行へ合成します。行が同名キーを持つ場合は行の値を優先します。キャラシートの直接取得時も同じ処理を使います。
 - `scopeField` を持たない辞書（大多数）の行は「スコープを問わない共通行」として扱われます。
 - 解決順（`pages/characters.js` の `resolveVarsDefLabelPack()`）は「同一レコードの対応フィールド値と `scopeField` が一致する辞書由来の行 → 一致が無ければ `scopeField` を持たない共通行」です。呼び出し元が `recordContext`（対象レコード自体）を渡さない場合は従来通りスコープを無視して全行から探索するため、既存の呼び出し元への後方互換があります。
 - `scopeField` は特定のフィールド名にベタ書きしない汎用の宣言なので、`Belonging` 以外のフィールドを軸にした辞書分岐にも流用できます。
@@ -361,6 +386,23 @@
 - `resolveIndexDefForDb(ctx, dbName)` は `enrichRecords()` / `searchRecords()` / `normalizeRecordByTypeDef()` の `#Index` 正規化・整形すべてで共通に使われます。
 - UI側 `getWorkIndexField(workKey, globalMeta, dbName)` も同じ規則で `state.workTypeDef` からDB固有Indexを解決します。
 
+スカラー型の `$IndexDef` には、次の 2 つのキーを任意で書けます（2026-12-13 新設。UI の `collectIndexEntries()` だけが読みます）。
+
+- `$alt`（文字列または配列）: 主キーが空のレコードを、代替キーの値で識別します。一覧のリンクと直リンクの照合の両方に効きます。直リンクのキー名は主キーのままです（例: `Title_JP:<Term_JP の値>`）。
+- `$langPair`（文字列または配列）: ピルに対訳を `JP / EN` で併記します（EN 表示では `EN / JP`）。候補のうち最初に値があるキーを使います。識別値は変わりません。
+
+```jsonc
+// data/References/db_type.json（創作基本資料 DB）
+"$IndexDef_Reference": {
+  "hashTag": "Title_JP", "$type": "#String",
+  "$alt": ["Title", "Term_JP"],             // 言語なしの Title（UnibyteLive）や Term_*（FLI）の資料も識別できる
+  "$langPair": ["Title_EN", "Term_EN"],
+  "hashTag_JP": "資料名", "hashTag_EN": "Reference Title"
+}
+```
+
+field 側の `$alt`（`$DefType`）と別に Index へ書くのは、SW が References レイヤーの typedef を読まず、field 側の `$alt` の穴埋めがこの DB では起きないためです。
+
 #### 3.5.2 エイリアスIndex（複数Index、2026-07-13 新設）
 
 1レコードが主Indexに加えて互換番号・別体系の識別子を持つ場合（例: アンオースドロジカの `LogicAlt`）、`$DefType` のトップレベルで `#Index` 型を宣言した field は、現在のDBで解決された `$IndexDef` の rootKey **以外**であれば自動的に「エイリアスIndex」として扱われます。専用の宣言キーは不要です。
@@ -368,8 +410,8 @@
 ```jsonc
 // data/Works_UnauthedLogica/DataBases/db_type.json
 {
-  "$IndexDef":             { "hashTag": "Model", ... },   // Primary 系の主Index
-  "$IndexDef_PrimaryMobs": { "hashTag": "Logic", ... },   // Mobs 系の主Index
+  "$IndexDef":                 { "hashTag": "Model", ... },   // Primary 系の主Index
+  "$IndexDef_PrimaryMobs7274": { "hashTag": "Logic", ... },   // Mobs 系の主Index（72TS・755 も同じ形で宣言）
   "$DefType": [
     { "hashTag": "Model",    "$type": "#Index", ... },
     { "hashTag": "Logic",    "$type": "#Index", ... },
@@ -525,6 +567,17 @@
 
 `DB_Image` は特定レコードに紐づかない、DB全体の代表画像（俯瞰画像・DBアイコン等）のファイル名を表す補助キーです。`works/{work}/db` 応答へそのまま含まれ、UI の DB 概要欄（`renderSelectionMeta()`）に表示されます。per-record画像フィールドのようなフォルダ推論（`extractImageFields`系）は行わず、画像ディレクトリ（`Images/DB_<DbName>/` または `Images/Ref_<RefName>/`、共通資料の疑似作品では `Works_ImagesDir` オーバーライド先）直下のファイル名として直接解決します。
 
+#### 会話シーン（`#Ref_Scene`、#51）
+
+複数のキャラクターが登場する会話の場面は、作品別 References の `#Ref_Scene`（`References/ref_Scene.json`）に 1 場面 1 レコードで置きます。キャラクターのレコードへ相手の台詞を書き写さず、場面を 1 か所にまとめて、登場人物それぞれのキャラシートから同じ場面へたどれるようにするためです。いまはナンバーテールズだけにあり、場面が入るまでは `DB_Hidden: true`（一覧にも直接アクセスにも出さない）と `AI_Optout: true` です。
+
+- 1 レコードの形: `SceneId`（作品内で一意。`$IndexDef_Scene` で直リンク `?c=NumberTales/Scene/SceneId:<id>` になる）、`Title_JP` / `Title_EN`、`Summary_JP` / `Summary_EN`（共有 References typedef の項目）、`Participants_DBLink`（`$Def_DBLinkRef[]`）、`Lines`（`$Def_SceneLine[]`）
+- `Participants_DBLink` の各参照は `_DB` が必須（場面は References レイヤーにあり、既定の DB が無いため）。`_Work` を省くと場面と同じ作品を指す。参照の非メタキー（`Num` など）がすべて一致したレコードを登場人物とみなす
+- `Lines[]` は `{ Speaker, value_JP, value_EN, about_JP, about_EN }`。`Speaker` は登場人物と同じ形の `$Def_DBLinkRef` で、`label_JP` / `label_EN` が台詞の接頭辞になる（`$display.role: "dialogueSpeaker"`、`keyedDialogueSummary`）
+- キャラシートは、詳細本体の描画後に、表示中のレコードが登場する公開場面を「登場する会話シーン」に並べる（`lib/section-renders/scene-backlinks.js`）。同じ作品の Scene DB だけを見る。Scene DB が非公開のあいだは取得もしない
+- 登場人物は参照先レコードが異なる 2 人以上を登録する。各発言には、登場人物を指す `Speaker` と日本語・英語どちらかの本文が必要。表示言語の本文がない行は収録済みの本文を表示する
+- 入力の整合（ID の重複、登場人物の一致、話し手が登場人物にいるか）は `tests/data.scenes.test.js` が確かめる
+
 `DB_Layer` が作品の物理ディレクトリ名（`Works_Dir` オーバーライド解決後）自身と一致する場合、SW/Workers/migrateの各実装はレイヤーセグメントをパスから畳み込みます（`docs/api-sw-spec.md` §5.5参照）。これは共通資料の疑似作品（`Works_Dir: "References"` + `DB_Layer: "References"`）のように、`DataBases/`のような追加サブフォルダを持たないフラットなレイアウトの作品を扱うための規則で、通常の作品（`DB_Layer`が`Works_<Name>`と一致することはない）には影響しません。
 
 ### 4.4 `StoryEra`
@@ -601,10 +654,15 @@ UI 側は厳密構造より `about_JP` / `about_EN` を優先して整形表示�
 - `$Def_AppearanceAttr` — `AttrLabel` + 規約駆動フィールド（`vdict_*` / `value_*` / `about_*`）を持つ属性行
 - `$Def_BaseArea` — `Area`（`#DictIndex` / `$dict: "Area"`）+ `BaseAreaAbout_JP/EN` を持つ活動地域エントリ（`$display.wrapper: "baseAreaSummary"`）
 - `$Def_Faction`（2026-07-29 新設）— `Faction`（`#DictIndex` / `$dict: "Faction"`）と、そこから参照解決する `FactionsBaseArea`（`$Def_BaseArea`）を持つ所属エントリ
+- `$Def_TermOrigin` — 辞書・資料の `Origin[]` とキャラの `NameOrigin[]` / `FormalNameOrigin[]` に使う命名由来。`OriginLang`（`#List_OriginLang` 参照）、`OriginTerm`（原綴り）、`OriginReading_JP`（片仮名読み）、`OriginNote_JP/EN` からなる。入力規則は `docs/localization-en-rules.md` §9。
+
+`$display.nameSupplement` は、名前のそばに添える由来欄を `origin`、現地文字欄を `native` で指定します。和英共通の型式には `shared: true` を指定します。陣営・クラスの宣言は一致した辞書行から補助表記を読み、クラスでは既存の `scopeField` を使います。キャラDBの補助フィールドは `$display.auto: false` で単独表示を抑え、`$enrich: false` で `_DBLink` 経由の穴埋めを抑えます。
 
 `AppearanceDetail.Attrs` の形状辞書（`$EnumDef_EarShapeType` / `$EnumDef_TailShapeType`）は作品別の `$VarsDef` に置かれています。SAR は猫・爬虫類系に加え、鼠・兎・馬の耳／尾と羊の耳を宣言しています。リウロンとカミツには User が宣言した鱗耳（`#EarShapeType_Reptile`）を使い、リウロンの「龍の角」の形状説明も保持します。長さ・垂れ方などの個体差は、耳属性の `about_JP/EN` や別の形状属性に残します。SCG は形状辞書を持たず、`#DesignAttr_Shape` の `value_JP` / `value_EN` で表現します。`vdict_*` を持つ属性行はその辞書ラベルを正式な表示値とするため、未定義コードと自由記述を併記しても自由記述へのフォールバックにはなりません。NTS 固有の `TailsUnit` は別の専用構造型です。
 
 `AppearanceDetail` のように `$display.sectionWrapper` を持つフィールドは、作品の `$DetailLayout.subFields` に登録されている場合に表示されます。この登録は別作品からの `$enrich: true` 参照の許可範囲にも関係します。SCG-N / USE は生データ側の `AppearanceDetail` を省略し、既存の `AnotherRegions_DBLink` を通じて NTS-0 / 00 の外見本文を継承します。画像は既存の `Images.*._DBCrossLinkPath` による明示参照を維持します。継承元にしか無い `DesignElement`（NTS の番号印字など）の未解決コードはタグ表示を省き、属性本文はそのまま表示します。
+
+共通配色が DB ごとに違う作品は、`$EnumDef_CommonColor_<DB名>` を宣言します（アンオースドロジカの `$EnumDef_CommonColor_PrimaryMobs7274` / `_PrimaryMobs755`）。`tools/extract-palette.mjs` の `readCommonColors()` は、対象 DB の宣言を先に読み、無ければ `$EnumDef_CommonColor` を読みます。
 
 SAR のハッカとネゝコは、制服共通色の代わりに使う衣装色を `#ColorRole_CommonOverride` で記録しています。色名は上書き対象の `$EnumDef_CommonColor` のラベルを使用し、HEX と適用部位は個別パレットに保持します。同じ色を瞳と衣装で兼用している行は、衣装の上書きだけを理由に役割を変えていません。
 
@@ -620,7 +678,9 @@ SAR の制服共通色は赤・黄・青・灰・黄土色・白・薄灰色の7
 
 #### 画像フィールド・ファイルの AI 除外（Issue #62）
 
-画像の文字列/配列形式は維持します。`Images` の子フィールド宣言へ `AI_Optout: true` を付けると全値を除外し、レコードの `Images_AIOptout`（`#Object|#Null`）ではフィールドごとに元の文字列と完全一致する値を列挙します。拡張子や大文字小文字を補正しません。
+`Images` と `VRMs` の子フィールドで `AI_Optout` に `true`（除外）、`null`（非推奨）、`false` または省略（通常）を指定できます。進捗か AI 生成の印がある素材の判定は `null` となり、除外の指定があれば `true` を優先します。許可済みの非推奨素材は AI 向け API で返し、公式デザイン参照の自動選定から外します。
+
+画像の文字列/配列形式は維持します。レコードの `Images_AIOptout`（`#Object|#Null`）では、除外する値をフィールドごとに元の文字列と完全一致する形で列挙します。拡張子や大文字小文字を補正しません。
 
 ```json
 "Images_AIOptout": {
@@ -629,13 +689,86 @@ SAR の制服共通色は赤・黄・青・灰・黄土色・白・薄灰色の7
 }
 ```
 
-`Images_AIOptout` は `$enrich: false` / `$display.auto: false` です。別レコードの画像指定と切り離して継承・表示しません。未宣言フィールド、元の Images にない値、文字列配列でない値、非 boolean の AI_Optout は `pkg/ai-image-policy.mjs` の検証で拒否します。
+`Images_AIOptout` は `$enrich: false` / `$display.auto: false` です。別レコードの画像指定と切り離して継承・表示しません。`pkg/ai-image-policy.mjs` は、未宣言フィールド、元の Images にない値、文字列配列でない値、不正な `AI_Optout` を拒否します。
+
+作品（`CreationWorks.#Works_*`）・DB（`Databases.#DB_*`）・カテゴリ（`_Secondaries[*]`）の `AI_Optout` も `true` / `null` / `false` を取ります。`null` は非推奨で、その層の配下を AI 利用可のまま公式デザイン参照の自動選定から外します。レコードの `AI_Optout` は boolean だけです。層の合成は Strong Kleene の or（`@radiann-kswg/trit-logic` の `or` と同じ真理値表）で、`true`（除外）＞ `null`（非推奨）＞ `false`（通常）の順に強い値が残ります。`Works_Hidden` / `DB_Hidden` / `isPrivate` の `true` は除外として合成します。
 
 上位（作品/DB/カテゴリ/レコード）の不許可・typedef・個別ファイルのどれかが拒否すれば除外します。false は上位の拒否を解除しません。実ファイルへ解決したあと、別レコード・別フィールド・`_DBCrossLinkPath` からの参照も同じ画像として合流し、一つでも拒否があれば全体で除外します。未解決の画像は AI 向け許可集合へ入れません。
 
 衣装辞書の行の `AI_Optout: true` は、その `Costume` を持つ AppearanceDetail と当該衣装を記述する AIHints を除外します。レコードの `AI_Optout: true`（`#Boolean`、任意）は公開を維持した AI 利用除外で、`$enrich: false` により他の人物へ持ち込みません。既存の DB/カテゴリ44指定は許否を変えず develop へ移管しました。これら権利 JSON と typedef は develop を正典とし、AIHints 本文・API・`AI_Unready`・`AI_TextRP_Allowed` は従来の addon 側の責務を維持します。
 
 サイトの表示と `$palette` による配色抽出は対象外です。CreationsAI は manifest の各画像参照・原データの Images・AIHints・image-index を同じ許可集合で絞り、通常衣装と確認できない designAlt を共通代表画像の fallback にしません。AI API の実装は `addon-ai-tag` で管理し、develop に AIHints のエンドポイントを追加しません。権利上の運用は [第三者運用方針](third-party-policy.md) §3.2 を参照してください。
+
+#### AI 生成物の表示（`isAIGeneration` / `*_AIGeneration`）
+
+生成 AI で作った 2D 画像・3D モデルは、フィールド単位またはファイル単位で宣言します。その素材は公式デザイン参照の自動選定で非推奨になります。
+
+- **フィールド単位**: `Images` / `VRMs` の子フィールド宣言へ `"isAIGeneration": true`（boolean）を付けると、そのフィールドの全ファイルが AI 生成物です。`_DBCrossLinkPath` で別 DB の画像を指す値も含みます。逆に、`_DBCrossLinkPath` の参照先フィールド（`_Field`、省略時は参照元と同名）が `isAIGeneration: true` なら、参照元フィールドに宣言が無くてもその画像は AI 生成物として表示します。
+- **ファイル単位**: レコードの `Images_AIGeneration` / `VRMs_AIGeneration`（`#Object|#Null`）に、フィールドごとに元の文字列と完全一致する値を列挙します。形は `Images_AIOptout` と同じで、拡張子や大文字小文字を補正しません。`_DBCrossLinkPath` の値はファイル単位では指定できないため、フィールド単位で宣言します。
+- **未指定**: 印の無いファイルは AI 生成物として扱いません。AI 除外と違い、不明な値を安全側（拒否）へ倒す必要が無いためです。既存の画像に印を付けるかどうかは作者が判断し、推測で付けません。
+- **未宣言のフィールド**: typedef に宣言の無いフィールド（ギャラリーが名前から画像とみなして並べるキーや、宣言の無い `VRMs` のキー）は、ファイル単位の印があっても AI 生成物として扱いません。`_DBCrossLinkPath` の値だけは、参照先フィールドの宣言を読みます。
+- **`_DBCrossLinkPath` の限界**: 参照先は DB だけを指してレコードを特定しないため、参照先レコードのファイル単位の印は辿れません。参照先の画像を AI 生成物として表示したいときは、参照先フィールドへ `isAIGeneration: true` を宣言します。
+
+```json
+"Images_AIGeneration": {
+  "conceptWip_PNGPath": ["wip/cnsp-wip_imgUAL-181-gpt"]
+}
+```
+
+`Images_AIGeneration` はグローバル `data/db_type.json`、`VRMs_AIGeneration` はファイル単位の印を使う作品の typedef で宣言し（現状は使う作品が無く、フィールド単位の宣言だけ）、どちらも `$enrich: false` / `$display.auto: false` で、詳細表の項目としても出しません。印だけを別レコードから継承することはありませんが、同じ DB のルート `_DBLink` で `Images` / `VRMs` を参照先から穴埋めしたときは、参照先の `Images_AIGeneration` / `VRMs_AIGeneration` も一緒に引き継ぎます（`EnrichmentProcessor.mergeFromLinkedRecord()`。継承した画像の値と印が同じレコードのものなので照合が崩れません）。参照元の印が中身の無いオブジェクト（`{}`）でも「印なし」とみなして引き継ぎます。参照元が自分の `Images` を持つときは、参照先の印を持ち込みません。未宣言フィールド、元の値にない値、文字列配列でない値、非 boolean の `isAIGeneration` は `pkg/ai-image-policy.mjs` の `validateAIGenerationMarks()` で拒否し、判定は `isAIGeneratedAsset()` が返します（`tests/ai-image-policy.test.js` が実データを検証）。`isAIGeneratedAsset()` に `resolveTargetFields`（参照先 DB の合流済み `<container>.$type` を返す関数）を渡すと、`_DBCrossLinkPath` の参照先フィールドの宣言も見ます。
+
+サイト（`pages/characters.js`）は同じ規則を `isAIGeneratedAssetValue()` で持ち（ページは `pkg/` を読み込まないため）、ギャラリーの画像・詳細ヒーローのポスター・3D アバター（`vrmViewerSection`）に「AI生成」/「AI-generated」バッジを付けます。拡大表示の説明文と読み上げ名にも「（AI生成）」を添えます。一覧のサムネイルと、AppearanceDetail・TailsUnit の部位図は対象外です。CreationsAI と GeneratorsAI は、AI 生成物を公式の設定画として参照画像に使いません（[第三者運用方針](third-party-policy.md) §3.2）。
+
+#### 進捗画像の表示（`isWIP` / `*_WIP`）
+
+制作途中の画像・3D モデル（進捗絵）は、AI 生成物と同じ形で宣言します。進捗の印だけでも、公式デザイン参照の自動選定で非推奨になります。
+
+- **フィールド単位**: `Images` / `VRMs` の子フィールド宣言へ `"isWIP": true` を付けると、そのフィールドの全ファイルが進捗画像です。`null` は完成品と進捗が混ざりうる欄で、欄では決めずファイル単位の印に任せます（判定は `false`・未指定と同じ。`isAIGeneration` には使えません）。`_DBCrossLinkPath` の参照先フィールドの宣言も読みます。
+- **ファイル単位**: レコードの `Images_WIP` / `VRMs_WIP`（`#Object|#Null`）に、フィールドごとに元の文字列と完全一致する値を列挙します。
+- 未指定・未宣言のフィールド・`_DBCrossLinkPath` の限界・同じ DB のルート `_DBLink` での印の継承は、上の `isAIGeneration` / `*_AIGeneration` と同じです。検証は `pkg/ai-image-policy.mjs` の `validateWIPMarks()`、判定は `isWIPAsset()` です（`isAIGeneration` と共通の `validateFlagMarks()` / `isFlaggedAsset()` を使う）。
+
+```json
+"Images_WIP": {
+  "concept_PNGPath": ["wip/cnsp_imgNTS-57-draft"]
+}
+```
+
+`Images_WIP` はグローバル `data/db_type.json`、`VRMs_WIP` はファイル単位の印を使う作品の typedef で宣言し（現状は使う作品なし）、どちらも `$enrich: false` / `$display.auto: false` です。サイトは `isWIPAssetValue()` で判定し、ギャラリー・詳細ヒーローのポスター・3D アバターに「進捗」/「WIP」バッジ（`.wip-badge`）を付けます。AI 生成物でもあるときは「AI生成」バッジの後ろに並べ、説明文の注記は「（AI生成・進捗）」/「(AI-generated, WIP)」とまとめます。既存の画像に推測で印を付けません。
+
+#### 動画のループ再生（`$display.$loop`）
+
+動画をループ再生するかどうかは、欄の `$display` に `"$loop": true | false` で指定します。
+
+```json
+{ "hashTag": "transformWip_MP4Path", "$type": "#MP4FilePath[]", "$display": { "$loop": true, "$loopWait": 1.25 } }
+```
+
+- `"$loopWait"` は、ループの折り返しで終わりのコマを見せたまま待つ秒数です（小数可、未指定は `0`）。`$loop` が `true` のときだけ効きます。
+- `MP4s` 自身の `$display` に書くと、配下の欄の既定値になります。子の欄の指定が優先です。
+- 未指定は `false`（1 回再生して止まる）です。どちらの場合も自動再生はしません。
+- 指定は欄ごとです。ループする動画としない動画は別の欄に分けます。
+
+「AI生成」「進捗」の印（`isAIGeneration` / `isWIP`）は `MP4s` にも同じ規則で効きます。
+
+#### 依頼イラスト欄と画像別クレジット（`commissioned_PNGPath` / `Images_Credits`）
+
+`Works_NumberTales` の `Images` に `commissioned_PNGPath`（`#PNGFilePath[]`、`AI_Optout: true`）を置きます。画像は `Images/DB_<DbName>/commissioned/<値>.png` に置き、値は拡張子なしで書きます。他作家の作品なので CC BY-NC の対象外です（[第三者運用方針](third-party-policy.md) §3.2）。
+
+レコードの `Images_Credits`（`#Object|#Null`、`$enrich: false` / `$display.auto: false`）は、画像フィールド名 → 元の値 → クレジットの形で書きます。
+
+```json
+"Images_Credits": {
+  "commissioned_PNGPath": {
+    "NTS-57_skeb-surume_aburi-12": {
+      "Artist_JP": "するめツナ",
+      "Artist_EN": "@surume_aburi",
+      "URL": "https://skeb.jp/@surume_aburi/works/12"
+    }
+  }
+}
+```
+
+キャラシートのギャラリーは `formatImageCredit()`（`pages/characters.js`）で、値に対応するクレジットと「CC BY-NC 対象外」をキャプションに添えます。値は `Images.<field>` の要素と完全一致で引きます（`Images_AIOptout` と同じ照合規則）。`tests/data.commissioned-credits.test.js` が、`commissioned_PNGPath` の全値にクレジットがあることを確かめます。
 
 `$Def_Faction` で導入した宣言（他の `$Def_*` でも同じ意味で使えます）:
 
@@ -647,6 +780,9 @@ SAR の制服共通色は赤・黄・青・灰・黄土色・白・薄灰色の7
   - 「生のスカラー値はこの子要素とみなす」後方互換宣言。旧形式 `"Belonging": ["百花繚乱研究所"]` を `{ Faction: "百花繚乱研究所" }` と同じ経路で解釈できる
 - `$display.arrayLayout: "multiline" | "inline"`
   - 配列値を UI でどう連結するか（既定は宣言どおり、`multiline` なら 1 要素 1 行）
+- `$fallbackFrom: "<兄弟の子要素名>"`（`$Def_DBCrossLinkPath._DB` で導入。2026-12-03）
+  - 「この子要素が省略されていたら、兄弟の子要素の値をこの子要素の値として読む」宣言。`$Def_DBCrossLinkPath` では `_DB` を省略した `{ "_Work": "PrimaryMobs7274" }` を現在作品の DB 名として読む
+  - 読み替えの可否（作品名の書式を除く・カタログにある DB に限る等）は機構側で決め、宣言はどの子要素から読むかだけを示す（`docs/api-sw-spec.md` §8.3）
 
 例（`data/db_meta.json`）:
 
@@ -856,7 +992,7 @@ UI の typedef 抽出と `_DBLink` の enrich マージは同じ判定を使い�
 
 #### 5.4.2 現在の宣言（2026-07-17）
 
-`data/db_type.json` の `$DefType` には次の 6 マーカーが並び、`Index → Progress → _DBLinkRef 群 → Name → Images → FormalName → …` の順を作ります。
+`data/db_type.json` の `$DefType` には次の 7 マーカーが並び、`Index → Progress → _DBLinkRef 群 → Name → Images（と Images_*） → VRMs / MP4s → FormalName → …` の順を作ります。
 
 | `$slot`          | 述語 / 補助                                               | 拾うもの                                                                                                                                               |
 | ---------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -864,10 +1000,11 @@ UI の typedef 抽出と `_DBLink` の enrich マージは同じ判定を使い�
 | `#SecondaryMeta` | `$slotExpand: "$MetaType.$Def_SecondaryMeta"`             | `sec_SeriesTitle` / `sec_Category` など                                                                                                                |
 | `#WorkDBLinkRef` | `$typeIncludes: "$Def_DBLinkRef"`                         | `SameModels_DBLink` / `ThisPerformer_DBLink`                                                                                                           |
 | `#Images`        | `$display: { section: "images" }`                         | `Images`（画像を持たない作品では空になる）                                                                                                             |
+| `#ImagesMedia`   | `$display: { placement: "images" }`                       | `VRMs` / `MP4s`（画像と同じ表示枠に出すもの。`Images_*` の直後）。`VRMs_AIGeneration` / `VRMs_WIP` を宣言するときは、作品側の `$slot` 明示で同じ場所に入れる |
 | `#WorkBasic`     | `$inLayout: "basicFields"` + `$slotAnchor: "basicFields"` | `TailsUnit` / `Generation` / `ForMasterCalling` / `For79thDealerCalling` / `For80thDealerCalling`（**マーカー位置ではなく basicFields 上の隣へ散る**） |
 | `#WorkRest`      | `"*"` + `$slotOrder: "subFields"`                         | 残りすべて（`$DetailLayout.subFields` 順）                                                                                                             |
 
-`#WorkBasic` は `#Index` / `#WorkDBLinkRef` / `#Images` より**後**に宣言してあります（`$slotMatch` は宣言順に先勝ちのため）。`basicFields` に載っていても Index や `_DBLink` はそれぞれのスロットが先に拾います。
+`#WorkBasic` は `#Index` / `#WorkDBLinkRef` / `#Images` / `#ImagesMedia` より**後**に宣言してあります（`$slotMatch` は宣言順に先勝ちのため）。`basicFields` に載っていても Index や `_DBLink` はそれぞれのスロットが先に拾います。
 
 #### 5.4.3 レコードのキー順
 
